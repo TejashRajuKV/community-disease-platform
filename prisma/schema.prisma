@@ -1,0 +1,94 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id            String   @id @default(cuid())
+  name          String
+  email         String   @unique
+  passwordHash  String
+  role          String
+  status        String   @default("active")
+  createdAt     DateTime @default(now())
+}
+
+model Village {
+  id          String   @id @default(cuid())
+  name        String
+  population  Int
+  block       String
+  district    String
+  latitude    Float?
+  longitude   Float?
+  createdAt   DateTime @default(now())
+  waterSources WaterSource[]
+  symptomReports SymptomReport[]
+  alerts      Alert[]
+}
+
+model WaterSource {
+  id           String   @id @default(cuid())
+  villageId    String
+  village      Village  @relation(fields: [villageId], references: [id])
+  sourceType   String
+  status       String   @default("active")
+  locationNote String?
+  createdAt    DateTime @default(now())
+  waterTests   WaterTest[]
+}
+
+model WaterTest {
+  id               String   @id @default(cuid())
+  waterSourceId    String
+  waterSource      WaterSource @relation(fields: [waterSourceId], references: [id])
+  testDate         DateTime
+  ph               Float?
+  turbidity        Float?
+  coliformFlag     Boolean  @default(false)
+  chlorineLevel    Float?
+  contaminationScore Float?
+  remarks          String?
+  createdAt        DateTime @default(now())
+}
+
+model SymptomReport {
+  id                String   @id @default(cuid())
+  villageId         String
+  village           Village  @relation(fields: [villageId], references: [id])
+  reportDate        DateTime
+  diarrheaCount     Int      @default(0)
+  vomitingCount     Int      @default(0)
+  feverCount        Int      @default(0)
+  jaundiceCount     Int      @default(0)
+  householdsAffected Int     @default(0)
+  sourceType        String?
+  createdAt         DateTime @default(now())
+}
+
+model Alert {
+  id            String   @id @default(cuid())
+  villageId     String
+  village       Village  @relation(fields: [villageId], references: [id])
+  generatedAt   DateTime @default(now())
+  severity      String
+  riskScore     Float?
+  status        String   @default("open")
+  reasonSummary String?
+  interventions Intervention[]
+}
+
+model Intervention {
+  id           String   @id @default(cuid())
+  alertId      String
+  alert        Alert    @relation(fields: [alertId], references: [id])
+  actionDate   DateTime
+  actionType   String
+  status       String   @default("planned")
+  outcomeNote  String?
+  createdAt    DateTime @default(now())
+}

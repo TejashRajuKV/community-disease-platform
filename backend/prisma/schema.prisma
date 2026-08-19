@@ -1,0 +1,107 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(uuid())
+  name         String?
+  email        String   @unique
+  passwordHash String
+  role         String   @default("user")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Village {
+  id             String          @id @default(uuid())
+  name           String
+  population     Int?
+  block          String?
+  district       String?
+  latitude       Float?
+  longitude      Float?
+  waterSources   WaterSource[]
+  alerts         Alert[]
+  symptomReports SymptomReport[]
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+}
+
+model WaterSource {
+  id           String      @id @default(uuid())
+  villageId    String
+  village      Village     @relation(fields: [villageId], references: [id])
+  sourceType   String?
+  status       String?
+  locationNote String?
+  waterTests   WaterTest[]
+  createdAt    DateTime    @default(now())
+  updatedAt    DateTime    @updatedAt
+}
+
+model WaterTest {
+  id                 String      @id @default(uuid())
+  waterSourceId      String
+  waterSource        WaterSource @relation(fields: [waterSourceId], references: [id])
+  testDate           DateTime
+  ph                 Float?
+  turbidity          Float?
+  coliformFlag       Boolean?
+  chlorineLevel      Float?
+  contaminationScore Float?
+  remarks            String?
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @updatedAt
+}
+
+model Alert {
+  id            String         @id @default(uuid())
+  villageId     String
+  village       Village        @relation(fields: [villageId], references: [id])
+  severity      String?
+  riskScore     Int?
+  status        String?
+  reasonSummary String?
+  interventions Intervention[]
+  generatedAt   DateTime       @default(now())
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+}
+
+model SymptomReport {
+  id                 String   @id @default(uuid())
+  villageId          String
+  village            Village  @relation(fields: [villageId], references: [id])
+  reportDate         DateTime
+  diarrheaCount      Int?
+  vomitingCount      Int?
+  feverCount         Int?
+  jaundiceCount      Int?
+  householdsAffected Int?
+  sourceType         String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+}
+
+model Intervention {
+  id          String   @id @default(uuid())
+  alertId     String
+  alert       Alert    @relation(fields: [alertId], references: [id])
+  actionType  String?
+  actionDate  DateTime
+  status      String?
+  outcomeNote String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
