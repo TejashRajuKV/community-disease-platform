@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 
-const API = "http://localhost:3001";
+import { API } from "../utils/api";
 const token = () => localStorage.getItem("token");
 
 export default function NotificationBell() {

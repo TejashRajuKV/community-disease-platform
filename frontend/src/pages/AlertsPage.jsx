@@ -1,14 +1,43 @@
 import { useState, useEffect } from "react";
+import AlertResponse from "../components/AlertResponse";
+import { indiaDate, isOverdue } from "../utils/districtHandover";
 
-const API = "http://localhost:3001";
+import { API, clearSession } from "../utils/api";
 const token = () => localStorage.getItem("token");
 const apiFetch = async (path, options = {}) => {
   const res = await fetch(`${API}${path}`, {
     ...options,
     headers: { Authorization: `Bearer ${token()}`, "Content-Type": "application/json", ...options.headers },
   });
-  if (res.status === 401) { localStorage.clear(); window.location.href = "/login"; }
-  return res.json();
+  if (res.status === 401) { clearSession(); window.location.href = "/login"; }
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message || "Request failed.");
+  return data;
+};
+
+// CSV Export helper
+const exportAlertsCSV = (alerts) => {
+  const headers = ["Village", "Block", "District", "Severity", "Risk Score", "Status", "Reason", "Generated At", "Acknowledged By", "Acknowledged At"];
+  const rows = alerts.map(a => [
+    a.village?.name || "",
+    a.village?.block || "",
+    a.village?.district || "",
+    a.severity || "",
+    a.riskScore || "",
+    a.status || "",
+    (a.reasonSummary || "").replace(/,/g, ";"),
+    a.generatedAt ? new Date(a.generatedAt).toLocaleString("en-IN") : "",
+    a.acknowledgedBy || "",
+    a.acknowledgedAt ? new Date(a.acknowledgedAt).toLocaleString("en-IN") : "",
+  ]);
+  const csv = [headers, ...rows].map(r => r.join(",")).join("\n");
+  const blob = new Blob([csv], { type: "text/csv" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `healthguard_alerts_${new Date().toISOString().split("T")[0]}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
 };
 
 const navItems = [
@@ -32,25 +61,37 @@ export default function AlertsPage() {
   const [interventionType, setInterventionType] = useState("field_visit");
   const [submitting, setSubmitting] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [search, setSearch] = useState("");
+  const [staff, setStaff] = useState([]);
+  const [error, setError] = useState("");
+  const [profile] = useState(() => {
+    try { return JSON.parse(localStorage.getItem("user")); } catch { return null; }
+  });
+  const canManage = ["admin", "district_officer"].includes(profile?.role);
+  const today = indiaDate(new Date());
 
   useEffect(() => {
     if (!token()) { window.location.href = "/login"; return; }
     apiFetch("/alerts").then(data => {
-      setAlerts(Array.isArray(data) ? data : []);
-      setLoading(false);
-    });
-  }, []);
+      setAlerts(data);
+      const requested = new URLSearchParams(window.location.search).get("alert");
+      if (requested) setSelected(data.find(item => item.id === requested) || null);
+    }).catch(err => setError(err.message)).finally(() => setLoading(false));
+    if (canManage) apiFetch("/alerts/assignees").then(setStaff).catch(err => setError(err.message));
+  }, [canManage]);
 
-  const updateStatus = async (id, status) => {
-    await apiFetch(`/alerts/${id}/status`, { method: "PATCH", body: JSON.stringify({ status }) });
-    setAlerts(prev => prev.map(a => a.id === id ? { ...a, status } : a));
-    if (selected?.id === id) setSelected(prev => ({ ...prev, status }));
+  const saveAlert = async (id, endpoint, data) => {
+    const { alert } = await apiFetch(`/alerts/${id}/${endpoint}`, { method: "PATCH", body: JSON.stringify(data) });
+    setAlerts(previous => previous.map(item => item.id === id ? alert : item));
+    setSelected(previous => previous?.id === id ? alert : previous);
   };
 
   const logIntervention = async () => {
     if (!selected || !interventionNote) return;
     setSubmitting(true);
-    await apiFetch("/interventions", {
+    setError("");
+    try {
+      await apiFetch("/interventions", {
       method: "POST",
       body: JSON.stringify({
         alertId: selected.id,
@@ -60,12 +101,20 @@ export default function AlertsPage() {
         outcomeNote: interventionNote,
       }),
     });
-    await updateStatus(selected.id, "intervention_started");
-    setInterventionNote("");
-    setSubmitting(false);
+      setInterventionNote("");
+      await saveAlert(selected.id, "status", { status: "intervention_started" });
+    } catch (err) { setError(err.message); }
+    finally { setSubmitting(false); }
   };
 
-  const filtered = alerts.filter(a => filter === "all" ? true : filter === "open" ? a.status === "open" : filter === "red" ? a.severity === "red" : filter === "amber" ? a.severity === "amber" : a.status === "resolved");
+  const filtered = alerts.filter(a => {
+    const matches = {
+      all: true, open: a.status === "open", red: a.severity === "red", amber: a.severity === "amber",
+      resolved: a.status === "resolved", overdue: isOverdue(a, today), mine: Boolean(profile?.id && a.assigneeId === profile.id && a.status !== "resolved"),
+    };
+    const matchSearch = search ? (a.village?.name?.toLowerCase().includes(search.toLowerCase()) || a.village?.block?.toLowerCase().includes(search.toLowerCase()) || a.reasonSummary?.toLowerCase().includes(search.toLowerCase())) : true;
+    return matches[filter] && matchSearch;
+  });
 
   return (
     <div style={{ display: "flex", height: "100vh", fontFamily: "'DM Sans', sans-serif", background: "#f5f0e8", overflow: "hidden" }}>
@@ -124,18 +173,25 @@ export default function AlertsPage() {
       {/* MAIN */}
       <main style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
         {/* TOP BAR */}
-        <div style={{ background: "#fdfaf3", borderBottom: "1.5px solid #d4c4a0", padding: "0 28px", height: "60px", display: "flex", alignItems: "center", justifyContent: "space-between", flexShrink: 0 }}>
+        <div className="alert-toolbar" style={{ background: "#fdfaf3", borderBottom: "1.5px solid #d4c4a0", padding: "10px 20px", minHeight: "60px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexShrink: 0 }}>
           <div>
             <div style={{ fontFamily: "'EB Garamond', serif", fontSize: "20px", fontWeight: "700", color: "#1a1008" }}>Alert Queue</div>
             <div style={{ fontFamily: "'Space Mono', monospace", fontSize: "10px", color: "#8b6f47" }}>{alerts.length} total · {alerts.filter(a => a.status === "open").length} open</div>
           </div>
-          <div style={{ display: "flex", gap: "8px" }}>
-            {["all", "open", "red", "amber", "resolved"].map(f => (
+          <div className="alert-toolbar" style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+            <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search alerts..." style={{ padding: "8px 14px", border: "1.5px solid #d4c4a0", background: "#fdfaf3", fontFamily: "'EB Garamond', serif", fontSize: "15px", color: "#1a1008", outline: "none", width: "200px" }} />
+            {["all", "open", "red", "amber", "resolved", "overdue", "mine"].map(f => (
               <button key={f} className={`filter-btn ${filter === f ? "active" : ""}`} onClick={() => setFilter(f)}>{f.toUpperCase()}</button>
             ))}
+            <button onClick={() => exportAlertsCSV(filtered)} style={{ padding: "7px 14px", border: "1.5px solid #27ae60", background: "transparent", fontFamily: "'Space Mono', monospace", fontSize: "10px", letterSpacing: "0.08em", cursor: "pointer", color: "#27ae60", transition: "all 0.2s" }}
+              onMouseEnter={e => { e.currentTarget.style.background = "#27ae60"; e.currentTarget.style.color = "#fff"; }}
+              onMouseLeave={e => { e.currentTarget.style.background = "transparent"; e.currentTarget.style.color = "#27ae60"; }}>
+              ↓ EXPORT CSV
+            </button>
           </div>
         </div>
 
+        {error && <p className="workflow-card" role="alert">{error}</p>}
         {/* SPLIT VIEW */}
         <div style={{ flex: 1, display: "grid", gridTemplateColumns: selected ? "1fr 1fr" : "1fr", overflow: "hidden" }}>
           {/* ALERTS LIST */}
@@ -152,7 +208,7 @@ export default function AlertsPage() {
                 <span className="stamp" style={{ color: severityColor[a.severity] || "#8b6f47" }}>{a.severity || "?"}</span>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontFamily: "'EB Garamond', serif", fontSize: "17px", fontWeight: "600", color: "#1a1008" }}>{a.village?.name || "Unknown Village"}</div>
-                  <div style={{ fontFamily: "'DM Sans', sans-serif", fontSize: "12px", color: "#8b6f47", marginTop: "2px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{a.reasonSummary}</div>
+                  <div style={{ fontFamily: "'DM Sans', sans-serif", fontSize: "12px", color: "#8b6f47", marginTop: "2px", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{a.assignee?.name || "Unassigned"}{isOverdue(a, today) ? " · Overdue" : ""}{a.dueDate ? ` · Due ${a.dueDate.slice(0, 10)}` : ""}</div>
                   <div style={{ fontFamily: "'Space Mono', monospace", fontSize: "10px", color: "#b0a090", marginTop: "4px" }}>{new Date(a.generatedAt).toLocaleString("en-IN")}</div>
                 </div>
                 <div style={{ textAlign: "right" }}>
@@ -176,15 +232,31 @@ export default function AlertsPage() {
                 </div>
 
                 {/* Risk score */}
-                <div style={{ background: "#f5f0e8", border: "1.5px solid #d4c4a0", padding: "20px", marginBottom: "20px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                  <div>
-                    <div style={{ fontFamily: "'Space Mono', monospace", fontSize: "10px", color: "#8b6f47", letterSpacing: "0.12em", marginBottom: "6px" }}>RISK SCORE</div>
-                    <div style={{ fontFamily: "'EB Garamond', serif", fontSize: "52px", fontWeight: "700", color: severityColor[selected.severity] || "#8b6f47", lineHeight: 1 }}>{Math.round(selected.riskScore || 0)}</div>
+                <div style={{ background: "#f5f0e8", border: "1.5px solid #d4c4a0", padding: "20px", marginBottom: "20px" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "12px" }}>
+                    <div>
+                      <div style={{ fontFamily: "'Space Mono', monospace", fontSize: "10px", color: "#8b6f47", letterSpacing: "0.12em", marginBottom: "6px" }}>RISK SCORE</div>
+                      <div style={{ fontFamily: "'EB Garamond', serif", fontSize: "52px", fontWeight: "700", color: severityColor[selected.severity] || "#8b6f47", lineHeight: 1 }}>{Math.round(selected.riskScore || 0)}</div>
+                    </div>
+                    <div style={{ textAlign: "right" }}>
+                      <div style={{ fontFamily: "'Space Mono', monospace", fontSize: "10px", color: "#8b6f47", marginBottom: "6px" }}>STATUS</div>
+                      <div style={{ fontFamily: "'EB Garamond', serif", fontSize: "18px", fontWeight: "700", color: "#1a1008" }}>{selected.status?.replace("_", " ").toUpperCase()}</div>
+                    </div>
                   </div>
-                  <div style={{ textAlign: "right" }}>
-                    <div style={{ fontFamily: "'Space Mono', monospace", fontSize: "10px", color: "#8b6f47", marginBottom: "6px" }}>STATUS</div>
-                    <div style={{ fontFamily: "'EB Garamond', serif", fontSize: "18px", fontWeight: "700", color: "#1a1008" }}>{selected.status?.replace("_", " ").toUpperCase()}</div>
+                  {/* Risk score bar */}
+                  <div style={{ height: "6px", background: "#d4c4a0", borderRadius: "3px", overflow: "hidden" }}>
+                    <div style={{ height: "100%", width: `${Math.min(100, selected.riskScore || 0)}%`, background: severityColor[selected.severity] || "#8b6f47" }} />
                   </div>
+                  {/* Acknowledgement info */}
+                  {selected.acknowledgedBy && (
+                    <div style={{ marginTop: "12px", padding: "8px 12px", background: "#e8f5ef", border: "1px solid #27ae60", display: "flex", alignItems: "center", gap: "8px" }}>
+                      <span style={{ fontSize: "14px" }}>✅</span>
+                      <div style={{ fontFamily: "'DM Sans', sans-serif", fontSize: "12px", color: "#1a6b4a" }}>
+                        Acknowledged by <strong>{selected.acknowledgedBy}</strong>
+                        {selected.acknowledgedAt && ` on ${new Date(selected.acknowledgedAt).toLocaleString("en-IN")}`}
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* Reason */}
@@ -195,12 +267,14 @@ export default function AlertsPage() {
                   </div>
                 </div>
 
+                <AlertResponse key={selected.id} alert={selected} staff={staff} canManage={canManage}
+                  save={(endpoint, data) => saveAlert(selected.id, endpoint, data)} />
                 {/* Status actions */}
                 <div style={{ marginBottom: "24px" }}>
                   <div style={{ fontFamily: "'Space Mono', monospace", fontSize: "10px", color: "#8b6f47", letterSpacing: "0.12em", marginBottom: "10px" }}>UPDATE STATUS</div>
                   <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
-                    {["open", "under_review", "intervention_started", "resolved"].map(s => (
-                      <button key={s} onClick={() => updateStatus(selected.id, s)} style={{ padding: "6px 14px", border: `1.5px solid ${selected.status === s ? "#1a1008" : "#d4c4a0"}`, background: selected.status === s ? "#1a1008" : "transparent", color: selected.status === s ? "#f5f0e8" : "#8b6f47", fontFamily: "'Space Mono', monospace", fontSize: "9px", letterSpacing: "0.08em", cursor: "pointer", transition: "all 0.2s" }}>
+                    {["open", "under_review", "intervention_started", "resolved"].filter(s => s !== "resolved" || canManage).map(s => (
+                      <button key={s} onClick={() => saveAlert(selected.id, "status", { status: s }).catch(err => setError(err.message))} style={{ padding: "6px 14px", border: `1.5px solid ${selected.status === s ? "#1a1008" : "#d4c4a0"}`, background: selected.status === s ? "#1a1008" : "transparent", color: selected.status === s ? "#f5f0e8" : "#8b6f47", fontFamily: "'Space Mono', monospace", fontSize: "9px", letterSpacing: "0.08em", cursor: "pointer", transition: "all 0.2s" }}>
                         {s.replace("_", " ").toUpperCase()}
                       </button>
                     ))}
@@ -227,6 +301,12 @@ export default function AlertsPage() {
                   <button className="btn-dark" onClick={logIntervention} disabled={submitting || !interventionNote}>
                     {submitting ? "LOGGING..." : "LOG INTERVENTION →"}
                   </button>
+                </div>
+
+                {/* DPDP Footer */}
+                <div style={{ marginTop: "24px", padding: "12px", background: "#f5f0e8", border: "1px solid #d4c4a0", display: "flex", alignItems: "center", gap: "8px" }}>
+                  <span style={{ fontSize: "12px" }}>🔒</span>
+                  <span style={{ fontFamily: "'DM Sans', sans-serif", fontSize: "11px", color: "#8b6f47" }}>Data anonymized per DPDP Act 2023</span>
                 </div>
               </div>
             </div>

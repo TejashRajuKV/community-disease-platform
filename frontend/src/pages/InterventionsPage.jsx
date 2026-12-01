@@ -1,13 +1,13 @@
 import { useState, useEffect } from "react";
 
-const API = "http://localhost:3001";
+import { API, clearSession } from "../utils/api";
 const token = () => localStorage.getItem("token");
 const apiFetch = async (path, options = {}) => {
   const res = await fetch(`${API}${path}`, {
     ...options,
     headers: { Authorization: `Bearer ${token()}`, "Content-Type": "application/json", ...options.headers },
   });
-  if (res.status === 401) { localStorage.clear(); window.location.href = "/login"; }
+  if (res.status === 401) { clearSession(); window.location.href = "/login"; }
   return res.json();
 };
 
@@ -44,6 +44,9 @@ export default function InterventionsPage() {
   const [showForm, setShowForm] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [savingUpdate, setSavingUpdate] = useState(false);
+  const [updateError, setUpdateError] = useState("");
+  const [outcomeDraft, setOutcomeDraft] = useState("");
   const [filter, setFilter] = useState("all");
   const [form, setForm] = useState({
     alertId: "",
@@ -75,10 +78,31 @@ export default function InterventionsPage() {
     setSubmitting(false);
   };
 
-  const updateStatus = async (id, status) => {
-    await apiFetch(`/interventions`, { method: "GET" });
-    setInterventions(prev => prev.map(i => i.id === id ? { ...i, status } : i));
-    if (selected?.id === id) setSelected(prev => ({ ...prev, status }));
+  const persistIntervention = async (changes) => {
+    if (!selected) return;
+    setSavingUpdate(true);
+    setUpdateError("");
+    try {
+      const data = await apiFetch(`/interventions/${selected.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ outcomeNote: outcomeDraft, ...changes }),
+      });
+      if (!data.intervention) {
+        setUpdateError(data.message || "Could not save the intervention update.");
+        return;
+      }
+      setInterventions(prev => prev.map(item => item.id === selected.id ? data.intervention : item));
+      setSelected(data.intervention);
+      setOutcomeDraft(data.intervention.outcomeNote || "");
+    } catch {
+      setUpdateError("Could not connect to the server. Try again.");
+    } finally {
+      setSavingUpdate(false);
+    }
+  };
+
+  const updateStatus = (status) => {
+    persistIntervention({ status });
   };
 
   const filtered = interventions.filter(i => {
@@ -243,7 +267,12 @@ export default function InterventionsPage() {
                   <div style={{ fontFamily: "'DM Sans', sans-serif", fontSize: "14px", color: "#b0a090" }}>Log interventions from the Alerts page or click "+ Log Intervention" above</div>
                 </div>
               ) : filtered.map((item, i) => (
-                <div key={item.id} className={`intervention-row fade-up ${selected?.id === item.id ? "selected" : ""}`} style={{ animationDelay: `${i * 0.05}s`, opacity: 0 }} onClick={() => setSelected(selected?.id === item.id ? null : item)}>
+                <div key={item.id} className={`intervention-row fade-up ${selected?.id === item.id ? "selected" : ""}`} style={{ animationDelay: `${i * 0.05}s`, opacity: 0 }} onClick={() => {
+                  const next = selected?.id === item.id ? null : item;
+                  setSelected(next);
+                  setOutcomeDraft(next?.outcomeNote || "");
+                  setUpdateError("");
+                }}>
                   <div style={{ fontSize: "24px" }}>{actionIcons[item.actionType] || "🚑"}</div>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ display: "flex", alignItems: "center", gap: "10px", marginBottom: "4px" }}>
@@ -284,6 +313,11 @@ export default function InterventionsPage() {
                     {new Date(selected.actionDate).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
                   </div>
 
+                  {selected.alert && <section className="workflow-card">
+                    <h3>Linked alert</h3>
+                    <p>{selected.alert.assignee?.name || "Unassigned"} · {selected.alert.dueDate ? `Due ${selected.alert.dueDate.slice(0, 10)}` : "No due date"}</p>
+                    <a href={`/alerts?alert=${encodeURIComponent(selected.alert.id)}`}>Open alert →</a>
+                  </section>}
                   {/* Timeline */}
                   <div style={{ marginBottom: "24px" }}>
                     <div style={{ fontFamily: "'Space Mono', monospace", fontSize: "10px", color: "#8b6f47", letterSpacing: "0.12em", marginBottom: "16px" }}>TIMELINE</div>
@@ -307,24 +341,39 @@ export default function InterventionsPage() {
                     </div>
                   </div>
 
-                  {/* Outcome note */}
-                  {selected.outcomeNote && (
-                    <div style={{ background: "#fff9e6", border: "1px solid #f0d060", padding: "14px 16px", marginBottom: "20px" }}>
-                      <div style={{ fontFamily: "'Space Mono', monospace", fontSize: "9px", color: "#8b6f47", marginBottom: "6px" }}>OUTCOME NOTE</div>
-                      <div style={{ fontFamily: "'EB Garamond', serif", fontSize: "16px", fontStyle: "italic", color: "#5a4030", lineHeight: "1.6" }}>"{selected.outcomeNote}"</div>
+                  {/* Response record */}
+                  <div className="response-record">
+                    <label htmlFor="intervention-outcome" style={{ fontFamily: "'Space Mono', monospace", fontSize: "9px", color: "#285e7d", letterSpacing: "0.12em", display: "block", marginBottom: "8px" }}>RESPONSE OUTCOME</label>
+                    <textarea
+                      id="intervention-outcome"
+                      className="sketch-input"
+                      rows={4}
+                      maxLength={2000}
+                      placeholder="What was done? What changed? Note any next steps…"
+                      value={outcomeDraft}
+                      onChange={event => setOutcomeDraft(event.target.value)}
+                      style={{ resize: "vertical", border: "1px solid #d4c9b6", padding: "10px", background: "#fffdf7", lineHeight: 1.5 }}
+                    />
+                    <div className="response-record-footer">
+                      <span>{outcomeDraft.length}/2000</span>
+                      <button className="btn-sm" type="button" onClick={() => persistIntervention({})} disabled={savingUpdate || outcomeDraft === (selected.outcomeNote || "")}>
+                        {savingUpdate ? "SAVING…" : "SAVE NOTE"}
+                      </button>
                     </div>
-                  )}
+                  </div>
+                  {updateError && <div role="alert" className="intervention-update-error">{updateError}</div>}
 
                   {/* Update status */}
                   <div>
                     <div style={{ fontFamily: "'Space Mono', monospace", fontSize: "10px", color: "#8b6f47", letterSpacing: "0.12em", marginBottom: "10px" }}>UPDATE STATUS</div>
                     <div style={{ display: "flex", gap: "8px", flexWrap: "wrap" }}>
                       {["planned", "in_progress", "completed", "cancelled"].map(s => (
-                        <button key={s} onClick={() => updateStatus(selected.id, s)} style={{ padding: "6px 14px", border: `1.5px solid ${selected.status === s ? "#1a1008" : "#d4c4a0"}`, background: selected.status === s ? "#1a1008" : "transparent", color: selected.status === s ? "#f5f0e8" : "#8b6f47", fontFamily: "'Space Mono', monospace", fontSize: "9px", letterSpacing: "0.08em", cursor: "pointer", transition: "all 0.2s" }}>
+                        <button key={s} onClick={() => updateStatus(s)} disabled={savingUpdate || (s === "completed" && !outcomeDraft.trim())} style={{ padding: "6px 14px", border: `1.5px solid ${selected.status === s ? "#285e7d" : "#d4c9b6"}`, background: selected.status === s ? "#285e7d" : "transparent", color: selected.status === s ? "#fff" : "#69746d", fontFamily: "'Space Mono', monospace", fontSize: "9px", letterSpacing: "0.08em", cursor: "pointer", transition: "all 0.2s", opacity: s === "completed" && !outcomeDraft.trim() ? .45 : 1 }}>
                           {s.replace("_", " ").toUpperCase()}
                         </button>
                       ))}
                     </div>
+                    {selected.status !== "completed" && !outcomeDraft.trim() && <div className="completion-hint">Add a response outcome before marking this action complete.</div>}
                   </div>
                 </div>
               </div>

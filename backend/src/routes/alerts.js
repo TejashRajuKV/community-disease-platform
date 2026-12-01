@@ -2,13 +2,54 @@ const express = require('express');
 const router = express.Router();
 const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
-const { authMiddleware } = require('../middleware/authMiddleware');
+const { authMiddleware, roleMiddleware } = require('../middleware/authMiddleware');
+const responseLead = roleMiddleware('admin', 'district_officer');
+const alertInclude = { village: true, interventions: true, assignee: { select: { id: true, name: true } } };
+
+router.get('/assignees', authMiddleware, responseLead, async (req, res) => {
+  try {
+    const staff = await prisma.user.findMany({
+      where: { status: 'active', role: { in: ['admin', 'district_officer', 'health_worker'] } },
+      select: { id: true, name: true, role: true },
+      orderBy: { name: 'asc' },
+    });
+    res.json(staff);
+  } catch {
+    res.status(500).json({ message: 'Could not load staff.' });
+  }
+});
+
+router.patch('/:id/response', authMiddleware, responseLead, async (req, res) => {
+  const { assigneeId, dueDate } = req.body;
+  if ((assigneeId !== null && (typeof assigneeId !== 'string' || !assigneeId)) ||
+      (dueDate !== null && (typeof dueDate !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(dueDate)))) {
+    return res.status(400).json({ message: 'Select a staff owner and enter a valid due date.' });
+  }
+  const date = dueDate && new Date(dueDate);
+  if (date && (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== dueDate)) {
+    return res.status(400).json({ message: 'Invalid due date.' });
+  }
+  try {
+    if (assigneeId) {
+      const staff = await prisma.user.findFirst({ where: {
+        id: assigneeId, status: 'active', role: { in: ['admin', 'district_officer', 'health_worker'] },
+      } });
+      if (!staff) return res.status(400).json({ message: 'Select an active staff member.' });
+    }
+    const alert = await prisma.alert.update({
+      where: { id: req.params.id }, data: { assigneeId, dueDate: date }, include: alertInclude,
+    });
+    res.json({ alert });
+  } catch (error) {
+    res.status(error.code === 'P2025' ? 404 : 500).json({ message: 'Could not save the assignment.' });
+  }
+});
 
 // GET all alerts
 router.get('/', authMiddleware, async (req, res) => {
   try {
     const alerts = await prisma.alert.findMany({
-      include: { village: true, interventions: true },
+      include: alertInclude,
       orderBy: { generatedAt: 'desc' }
     });
     res.json(alerts);
@@ -17,15 +58,73 @@ router.get('/', authMiddleware, async (req, res) => {
   }
 });
 
-// PATCH update alert status
+// GET single alert
+router.get('/:id', authMiddleware, async (req, res) => {
+  try {
+    const alert = await prisma.alert.findUnique({
+      where: { id: req.params.id },
+      include: alertInclude,
+    });
+    if (!alert) return res.status(404).json({ message: 'Alert not found' });
+    res.json(alert);
+  } catch (err) {
+    res.status(500).json({ message: 'Server error', error: err.message });
+  }
+});
+
+// PATCH update alert status (with acknowledgement tracking)
 router.patch('/:id/status', authMiddleware, async (req, res) => {
-  const { status } = req.body;
+  const { status, resolvedNote } = req.body;
+  if (!['open', 'under_review', 'intervention_started', 'resolved'].includes(status)) {
+    return res.status(400).json({ message: 'Invalid alert status.' });
+  }
+  if (status === 'resolved' && !['admin', 'district_officer'].includes(req.user.role)) {
+    return res.status(403).json({ message: 'A district officer or administrator must resolve the alert.' });
+  }
+  const officerName = req.user?.name || req.user?.id || 'Officer';
+
+  try {
+    const updateData = { status };
+
+    // Record acknowledgement when status moves out of 'open'
+    if (status !== 'open') {
+      const existing = await prisma.alert.findUnique({ where: { id: req.params.id } });
+      if (existing && !existing.acknowledgedBy) {
+        updateData.acknowledgedBy = officerName;
+        updateData.acknowledgedAt = new Date();
+      }
+    }
+
+    // Store resolution note if provided
+    if (resolvedNote) {
+      updateData.resolvedNote = resolvedNote;
+    }
+
+    const alert = await prisma.alert.update({
+      where: { id: req.params.id },
+      data: updateData,
+      include: alertInclude,
+    });
+    res.json({ message: 'Alert status updated', alert });
+  } catch (err) {
+    res.status(500).json({ message: 'Server error', error: err.message });
+  }
+});
+
+// PATCH acknowledge alert explicitly
+router.patch('/:id/acknowledge', authMiddleware, async (req, res) => {
+  const { officerName } = req.body;
   try {
     const alert = await prisma.alert.update({
       where: { id: req.params.id },
-      data: { status }
+      data: {
+        status: 'under_review',
+        acknowledgedBy: officerName || req.user?.id,
+        acknowledgedAt: new Date(),
+      },
+      include: { village: true },
     });
-    res.json({ message: 'Alert status updated', alert });
+    res.json({ message: 'Alert acknowledged', alert });
   } catch (err) {
     res.status(500).json({ message: 'Server error', error: err.message });
   }
