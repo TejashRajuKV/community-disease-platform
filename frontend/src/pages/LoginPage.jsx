@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { API } from "../utils/api";
 
 const roles = [
   { id: "health_worker", label: "Health Worker", icon: "🩺", desc: "Submit reports & view village risk" },
@@ -51,7 +52,7 @@ export default function LoginPage() {
     setError("");
     setLoading(true);
     try {
-      const res = await fetch("http://localhost:3001/auth/login", {
+      const res = await fetch(`${API}/auth/login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, password }),

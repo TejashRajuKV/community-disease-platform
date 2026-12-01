@@ -1,5 +1,6 @@
 generator client {
   provider = "prisma-client-js"
+  output   = "../backend/node_modules/.prisma/client"
 }
 
 datasource db {
@@ -15,6 +16,7 @@ model User {
   role          String
   status        String   @default("active")
   createdAt     DateTime @default(now())
+  assignedAlerts Alert[]
 }
 
 model Village {
@@ -68,18 +70,29 @@ model SymptomReport {
   householdsAffected Int     @default(0)
   sourceType        String?
   createdAt         DateTime @default(now())
+  submissionKey     String?  @unique
 }
 
 model Alert {
-  id            String   @id @default(cuid())
-  villageId     String
-  village       Village  @relation(fields: [villageId], references: [id])
-  generatedAt   DateTime @default(now())
-  severity      String
-  riskScore     Float?
-  status        String   @default("open")
-  reasonSummary String?
-  interventions Intervention[]
+  id               String    @id @default(cuid())
+  villageId        String
+  village          Village   @relation(fields: [villageId], references: [id])
+  generatedAt      DateTime  @default(now())
+  severity         String
+  riskScore        Float?
+  status           String    @default("open")
+  reasonSummary    String?
+  acknowledgedBy   String?
+  acknowledgedAt   DateTime?
+  resolvedNote     String?
+  assigneeId       String?
+  assignee         User?     @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
+  dueDate          DateTime? @db.Date
+  publicAdvisory   String?
+  publicAdvisoryAs String?
+  publishedAt      DateTime?
+  updatedAt        DateTime  @updatedAt
+  interventions    Intervention[]
 }
 
 model Intervention {
@@ -90,5 +103,6 @@ model Intervention {
   actionType   String
   status       String   @default("planned")
   outcomeNote  String?
+  completedAt  DateTime?
   createdAt    DateTime @default(now())
 }
