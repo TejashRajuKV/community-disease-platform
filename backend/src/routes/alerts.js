@@ -45,6 +45,28 @@ router.patch('/:id/response', authMiddleware, responseLead, async (req, res) => 
   }
 });
 
+router.patch('/:id/advisory', authMiddleware, responseLead, async (req, res) => {
+  const { english, assamese = '' } = req.body;
+  if ((english !== null && (typeof english !== 'string' || !english.trim() || english.length > 1000)) ||
+      typeof assamese !== 'string' || assamese.length > 1000) {
+    return res.status(400).json({ message: 'Enter an English advisory of up to 1,000 characters. Assamese is optional.' });
+  }
+  try {
+    const alert = await prisma.alert.update({
+      where: { id: req.params.id, ...(english !== null ? { status: { not: 'resolved' } } : {}) },
+      data: {
+        publicAdvisory: english?.trim() || null,
+        publicAdvisoryAs: english === null ? null : assamese.trim() || null,
+        publishedAt: english === null ? null : new Date(),
+      },
+      include: alertInclude,
+    });
+    res.json({ alert });
+  } catch (error) {
+    res.status(error.code === 'P2025' ? 404 : 500).json({ message: 'Could not update the public advisory.' });
+  }
+});
+
 // GET all alerts
 router.get('/', authMiddleware, async (req, res) => {
   try {
@@ -85,6 +107,7 @@ router.patch('/:id/status', authMiddleware, async (req, res) => {
 
   try {
     const updateData = { status };
+    if (status === 'resolved') Object.assign(updateData, { publicAdvisory: null, publicAdvisoryAs: null, publishedAt: null });
 
     // Record acknowledgement when status moves out of 'open'
     if (status !== 'open') {

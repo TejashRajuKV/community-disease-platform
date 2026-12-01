@@ -4,10 +4,14 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
+const { authMiddleware, roleMiddleware } = require('../middleware/authMiddleware');
 
 // Register
-router.post('/register', async (req, res) => {
+router.post('/register', authMiddleware, roleMiddleware('admin'), async (req, res) => {
   const { name, email, password, role } = req.body;
+  if (!['admin', 'district_officer', 'health_worker'].includes(role)) {
+    return res.status(400).json({ message: 'Invalid staff role' });
+  }
   try {
     const existing = await prisma.user.findUnique({ where: { email } });
     if (existing) {
@@ -15,7 +19,8 @@ router.post('/register', async (req, res) => {
     }
     const passwordHash = await bcrypt.hash(password, 10);
     const user = await prisma.user.create({
-      data: { name, email, passwordHash, role }
+      data: { name, email, passwordHash, role },
+      select: { id: true, name: true, email: true, role: true },
     });
     res.json({ message: 'User created', user });
   } catch (err) {
@@ -28,7 +33,7 @@ router.post('/login', async (req, res) => {
   const { email, password } = req.body;
   try {
     const user = await prisma.user.findUnique({ where: { email } });
-    if (!user) {
+    if (!user || user.status !== 'active') {
       return res.status(400).json({ message: 'Invalid credentials' });
     }
     const valid = await bcrypt.compare(password, user.passwordHash);

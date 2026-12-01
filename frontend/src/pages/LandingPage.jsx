@@ -41,6 +41,7 @@ export default function LandingPage() {
           <span className="poster-seal">H</span><span className="poster-brand-name">HealthGuard</span>
         </a>
         <div className="poster-nav-actions">
+          <a className="poster-nav-link" href="/public">My Village</a>
           <a className="poster-nav-link" href="/login">Sign in <span aria-hidden="true">↗</span></a>
         </div>
       </nav>

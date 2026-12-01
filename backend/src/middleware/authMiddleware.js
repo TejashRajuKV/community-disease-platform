@@ -7,13 +7,11 @@ const authMiddleware = (req, res, next) => {
     return res.status(401).json({ message: 'No token provided' });
   }
 
-  if (token === 'guest' || token === 'public') {
-    req.user = { role: 'guest' };
-    return next();
-  }
-
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    if (!['admin', 'district_officer', 'health_worker'].includes(decoded.role)) {
+      return res.status(403).json({ message: 'Staff access required' });
+    }
     req.user = decoded;
     next();
   } catch (err) {

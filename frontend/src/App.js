@@ -27,6 +27,7 @@ function App() {
         <Route path="/interventions" element={<InterventionsPage />} />
         <Route path="/predictions" element={<PredictionsPage />} />
         <Route path="/public" element={<PublicPage />} />
+        <Route path="/public/villages/:id" element={<PublicPage />} />
       </Routes>
     </BrowserRouter>
   );

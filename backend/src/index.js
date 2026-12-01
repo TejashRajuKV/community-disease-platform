@@ -53,6 +53,7 @@ app.use('/symptom-reports', reportLimiter, symptomReportRoutes);
 app.use('/alerts', generalLimiter, alertRoutes);
 app.use('/interventions', generalLimiter, interventionRoutes);
 app.use('/predictions', generalLimiter, predictionRoutes);
+app.use('/public/villages', generalLimiter, require('./routes/publicVillages'));
 
 app.get('/', (req, res) => {
   res.json({
