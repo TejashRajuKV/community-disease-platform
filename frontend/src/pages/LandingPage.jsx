@@ -1,521 +1,111 @@
-import { useState, useEffect, useRef } from "react";
-
-const useScrollY = () => {
-  const [y, setY] = useState(0);
-  useEffect(() => {
-    const h = () => setY(window.scrollY);
-    window.addEventListener("scroll", h, { passive: true });
-    return () => window.removeEventListener("scroll", h);
-  }, []);
-  return y;
-};
-
-const useInView = (threshold = 0.2) => {
-  const ref = useRef(null);
-  const [inView, setInView] = useState(false);
-  useEffect(() => {
-    const obs = new IntersectionObserver(([e]) => { if (e.isIntersecting) setInView(true); }, { threshold });
-    if (ref.current) obs.observe(ref.current);
-    return () => obs.disconnect();
-  }, []);
-  return [ref, inView];
-};
-
-const TypewriterText = ({ text, started, speed = 40 }) => {
-  const [displayed, setDisplayed] = useState("");
-  useEffect(() => {
-    if (!started) return;
-    let i = 0;
-    setDisplayed("");
-    const t = setInterval(() => {
-      setDisplayed(text.slice(0, ++i));
-      if (i >= text.length) clearInterval(t);
-    }, speed);
-    return () => clearInterval(t);
-  }, [started, text]);
-  return <span>{displayed}<span style={{ opacity: displayed.length < text.length ? 1 : 0, borderRight: "2px solid currentColor" }}>&nbsp;</span></span>;
-};
-
-const stories = [
-  {
-    date: "Tuesday, 3:47am",
-    location: "Barpeta Village, Assam",
-    narrator: "Priya Devi, ASHA Worker",
-    text: "She noticed it first. Three children with diarrhea on the same street. Then five. Then twelve households in two days.",
-    accent: "#c0392b",
-    note: "12 households affected",
-  },
-  {
-    date: "Wednesday, 9:12am",
-    location: "District Health Office, Kamrup",
-    narrator: "Officer Rajan Sharma",
-    text: "The alert came through before he had his tea. Red. Severity 87. The system had already connected the dots — contaminated handpump, rising fever counts, historical pattern match.",
-    accent: "#e67e22",
-    note: "Alert severity: RED",
-  },
-  {
-    date: "Thursday, 2:30pm",
-    location: "Barpeta Handpump #3",
-    narrator: "Field Response Team",
-    text: "They closed the source. Distributed chlorine tablets. Set up a medical camp by evening. What might have been an outbreak — stopped cold.",
-    accent: "#27ae60",
-    note: "Outbreak prevented",
-  },
-];
-
-const inkStrokes = [
-  "M 0 40 Q 80 20 160 40 Q 240 60 320 35",
-  "M 0 20 Q 60 50 140 25 Q 220 5 300 30 Q 380 50 460 20",
-  "M 10 30 Q 100 10 180 35 Q 260 55 340 25 Q 420 5 480 30",
-];
-
-export default function LandingPageV2() {
-  const scrollY = useScrollY();
-  const [heroRef, heroIn] = useInView(0.1);
-  const [story1Ref, story1In] = useInView(0.3);
-  const [story2Ref, story2In] = useInView(0.3);
-  const [story3Ref, story3In] = useInView(0.3);
-  const [featRef, featIn] = useInView(0.2);
-  const [ctaRef, ctaIn] = useInView(0.3);
-  const storyRefs = [[story1Ref, story1In], [story2Ref, story2In], [story3Ref, story3In]];
-  const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
-
-  useEffect(() => {
-    const h = (e) => setMousePos({ x: e.clientX / window.innerWidth, y: e.clientY / window.innerHeight });
-    window.addEventListener("mousemove", h);
-    return () => window.removeEventListener("mousemove", h);
-  }, []);
-
+export default function LandingPage() {
   return (
-    <div style={{ background: "#f5f0e8", color: "#1a1008", overflowX: "hidden", cursor: "crosshair" }}>
+    <main className="poster-page">
       <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=Caveat:wght@400;600;700&family=EB+Garamond:ital,wght@0,400;0,600;0,700;1,400;1,600&family=Space+Mono:ital,wght@0,400;0,700;1,400&display=swap');
-        *{box-sizing:border-box;margin:0;padding:0;}
-        html{scroll-behavior:smooth;}
-        ::-webkit-scrollbar{width:6px;}
-        ::-webkit-scrollbar-track{background:#f5f0e8;}
-        ::-webkit-scrollbar-thumb{background:#8b6f47;border-radius:3px;}
-
-        .handwritten{font-family:'Caveat',cursive;}
-        .serif{font-family:'EB Garamond',serif;}
-        .mono{font-family:'Space Mono',monospace;}
-
-        .ink-underline{position:relative;display:inline-block;}
-        .ink-underline::after{content:'';position:absolute;bottom:-4px;left:0;width:100%;height:3px;background:currentColor;border-radius:2px;transform-origin:left;transform:scaleX(0);transition:transform 0.4s ease;}
-        .ink-underline:hover::after{transform:scaleX(1);}
-
-        @keyframes fadeUp{from{opacity:0;transform:translateY(32px)}to{opacity:1;transform:translateY(0)}}
-        @keyframes fadeLeft{from{opacity:0;transform:translateX(-32px)}to{opacity:1;transform:translateX(0)}}
-        @keyframes fadeRight{from{opacity:0;transform:translateX(32px)}to{opacity:1;transform:translateX(0)}}
-        @keyframes scrawl{from{stroke-dashoffset:800}to{stroke-dashoffset:0}}
-        @keyframes inkDrop{0%{transform:scale(0) rotate(-10deg);opacity:0}60%{transform:scale(1.1) rotate(2deg);opacity:1}100%{transform:scale(1) rotate(0deg);opacity:1}}
-        @keyframes breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.015)}}
-        @keyframes flicker{0%,100%{opacity:1}45%{opacity:0.85}50%{opacity:0.95}}
-        @keyframes stampIn{from{transform:scale(2) rotate(15deg);opacity:0}to{transform:scale(1) rotate(-3deg);opacity:1}}
-        @keyframes wiggle{0%,100%{transform:rotate(-1deg)}50%{transform:rotate(1deg)}}
-        @keyframes drawLine{from{width:0}to{width:100%}}
-
-        .anim-fadeup{animation:fadeUp 0.9s cubic-bezier(0.22,1,0.36,1) forwards;}
-        .anim-fadeleft{animation:fadeLeft 0.9s cubic-bezier(0.22,1,0.36,1) forwards;}
-        .anim-faderight{animation:fadeRight 0.9s cubic-bezier(0.22,1,0.36,1) forwards;}
-        .anim-inkdrop{animation:inkDrop 0.7s cubic-bezier(0.34,1.56,0.64,1) forwards;}
-        .anim-stamp{animation:stampIn 0.5s cubic-bezier(0.34,1.56,0.64,1) forwards;}
-        .anim-wiggle{animation:wiggle 3s ease-in-out infinite;}
-
-        .paper-card{
-          background: #fdfaf3;
-          border: 1.5px solid #d4c4a0;
-          position:relative;
-        }
-        .paper-card::before{
-          content:'';position:absolute;top:0;left:0;right:0;bottom:0;
-          background: repeating-linear-gradient(transparent, transparent 27px, rgba(180,160,120,0.15) 28px);
-          pointer-events:none;border-radius:inherit;
-        }
-
-        .torn-edge{
-          position:relative;
-        }
-        .torn-edge::after{
-          content:'';
-          position:absolute;bottom:-12px;left:0;right:0;height:14px;
-          background: #f5f0e8;
-          clip-path: polygon(0% 0%, 3% 100%, 6% 0%, 9% 100%, 12% 0%, 15% 100%, 18% 0%, 21% 100%, 24% 0%, 27% 100%, 30% 0%, 33% 100%, 36% 0%, 39% 100%, 42% 0%, 45% 100%, 48% 0%, 51% 100%, 54% 0%, 57% 100%, 60% 0%, 63% 100%, 66% 0%, 69% 100%, 72% 0%, 75% 100%, 78% 0%, 81% 100%, 84% 0%, 87% 100%, 90% 0%, 93% 100%, 96% 0%, 99% 100%, 100% 0%);
-        }
-
-        .stamp{
-          display:inline-block;
-          border: 3px solid currentColor;
-          padding: 6px 14px;
-          font-family:'Space Mono',monospace;
-          font-size:11px;
-          font-weight:700;
-          letter-spacing:0.15em;
-          text-transform:uppercase;
-          transform:rotate(-3deg);
-          opacity:0.9;
-        }
-
-        .nail{
-          width:16px;height:16px;background:#8b6f47;border-radius:50%;
-          position:absolute;box-shadow:0 2px 4px rgba(0,0,0,0.3);
-          border:2px solid #6b5030;
-        }
-
-        .field-note{
-          background:#fffde7;
-          border:1.5px solid #f0d060;
-          padding:12px 16px;
-          transform:rotate(1.5deg);
-          font-family:'Caveat',cursive;
-          font-size:17px;
-          box-shadow: 2px 3px 8px rgba(0,0,0,0.1);
-          position:relative;
-        }
-        .field-note::before{
-          content:'';
-          position:absolute;top:0;left:50%;transform:translateX(-50%);
-          width:40px;height:8px;background:#f0d060;
-        }
-
-        .sketch-border{
-          border: 2px solid #1a1008;
-          position:relative;
-          box-shadow: 3px 3px 0 #1a1008;
-        }
-
-        .red-stamp{color:#c0392b;border-color:#c0392b;}
-        .green-stamp{color:#27ae60;border-color:#27ae60;}
-
-        .progress-line{height:3px;background:#d4c4a0;border-radius:2px;overflow:hidden;}
-        .progress-fill{height:100%;background:#1a1008;border-radius:2px;transition:width 1.5s ease;}
-
-        .nav-pill{
-          font-family:'Space Mono',monospace;font-size:11px;letter-spacing:0.08em;
-          padding:8px 18px;border:1.5px solid #1a1008;background:transparent;
-          cursor:pointer;transition:all 0.2s;color:#1a1008;text-decoration:none;
-          display:inline-block;
-        }
-        .nav-pill:hover{background:#1a1008;color:#f5f0e8;}
-        .nav-pill.filled{background:#1a1008;color:#f5f0e8;}
-
-        .chapter-num{
-          font-family:'Caveat',cursive;
-          font-size:120px;
-          font-weight:700;
-          color:rgba(26,16,8,0.06);
-          position:absolute;
-          line-height:1;
-          pointer-events:none;
-          user-select:none;
-        }
-
-        .data-pill{
-          display:inline-flex;align-items:center;gap:6px;
-          background:#1a1008;color:#f5f0e8;
-          padding:5px 14px;border-radius:2px;
-          font-family:'Space Mono',monospace;font-size:11px;
-        }
-
-        .dot-pulse{
-          width:8px;height:8px;border-radius:50%;background:#c0392b;
-          animation:flicker 1.5s ease-in-out infinite;
-          display:inline-block;
-        }
+        @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=EB+Garamond:wght@500;600;700&family=Space+Mono:wght@400;700&display=swap');
+        .poster-page{--cream:#f4eddc;--ink:#1d2928;--verm:#c83b32;--ocean:#285e7d;min-height:100vh;background:var(--cream);color:var(--ink);font-family:'DM Sans',sans-serif;overflow:hidden}
+        .poster-nav{position:absolute;z-index:5;top:0;left:0;right:0;display:flex;align-items:center;justify-content:space-between;padding:24px clamp(24px,5vw,72px)}
+        .poster-brand{display:flex;align-items:center;gap:11px;color:var(--ink);text-decoration:none}
+        .poster-seal{width:38px;height:38px;display:grid;place-items:center;border:1px solid var(--ink);border-radius:50%;font:700 17px 'EB Garamond',serif}
+        .poster-brand-name{font:700 17px 'EB Garamond',serif;letter-spacing:.09em;text-transform:uppercase}
+        .poster-nav-link{padding:10px 17px;border:1px solid var(--ink);color:var(--ink);text-decoration:none;font:700 10px 'Space Mono',monospace;letter-spacing:.1em;text-transform:uppercase;transition:.2s}
+        .poster-nav-link:hover{background:var(--ink);color:var(--cream)}
+        .poster-hero{min-height:min(900px,100svh);height:860px;max-height:100svh;position:relative;isolation:isolate;overflow:hidden;background:#eee5d2}
+        .poster-art{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
+        .poster-art .paper-grain{opacity:.19;mix-blend-mode:multiply}
+        .poster-art .contour{fill:none;stroke:#f4eddc;stroke-width:1.1;opacity:.38}
+        .poster-copy{position:absolute;left:clamp(24px,7vw,104px);bottom:clamp(42px,9vh,96px);width:min(400px,40vw);padding:27px 30px 29px;background:rgba(244,237,220,.95);border:1px solid rgba(29,41,40,.62);box-shadow:8px 8px 0 rgba(29,41,40,.12)}
+        .poster-eyebrow{display:flex;align-items:center;gap:9px;color:var(--ocean);font:700 9px 'Space Mono',monospace;letter-spacing:.18em;text-transform:uppercase}
+        .poster-eyebrow:before{content:'';width:22px;height:2px;background:var(--verm)}
+        .poster-title{margin:14px 0 0;font:600 clamp(43px,6vw,76px)/.86 'EB Garamond',serif;letter-spacing:-.045em}
+        .poster-title em{font-weight:500;color:var(--verm)}
+        .poster-sub{margin:14px 0 20px;max-width:260px;color:#596660;font-size:13px;line-height:1.5}
+        .poster-cta{display:inline-flex;align-items:center;gap:12px;padding:12px 16px;background:var(--ink);color:var(--cream);text-decoration:none;font:700 10px 'Space Mono',monospace;letter-spacing:.08em;text-transform:uppercase;transition:.2s}
+        .poster-cta:hover{background:var(--verm);transform:translateY(-2px)}
+        .poster-note{position:absolute;right:clamp(26px,7vw,100px);top:42%;width:125px;color:var(--ink);font:700 11px/1.55 'Space Mono',monospace;letter-spacing:.12em;text-transform:uppercase}
+        .poster-note:before,.poster-note:after{content:'';display:block;width:31px;height:2px;background:var(--verm);margin:0 0 12px}
+        .poster-note:after{margin:12px 0 0}
+        .poster-index{position:absolute;right:clamp(24px,5vw,72px);bottom:28px;color:rgba(29,41,40,.62);font:10px 'Space Mono',monospace;letter-spacing:.12em}
+        .poster-features{display:grid;grid-template-columns:repeat(3,1fr);max-width:1100px;margin:0 auto;padding:32px 28px 38px;gap:0}
+        .poster-feature{display:flex;align-items:center;justify-content:center;gap:13px;padding:10px 18px;border-right:1px solid #d4c9b6;color:var(--ink)}
+        .poster-feature:last-child{border:0}
+        .poster-feature svg{width:26px;height:26px;flex:none;fill:none;stroke:var(--ocean);stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+        .poster-feature span{font:700 10px 'Space Mono',monospace;letter-spacing:.08em;text-transform:uppercase}
+        .poster-footer{display:flex;justify-content:space-between;align-items:center;gap:18px;padding:17px clamp(24px,5vw,72px);border-top:1px solid #d4c9b6;color:#69746d;font:9px 'Space Mono',monospace;letter-spacing:.08em;text-transform:uppercase}
+        @media(max-width:700px){.poster-hero{height:760px;min-height:92svh}.poster-art{width:150%;left:-36%;height:83%;top:0}.poster-copy{left:20px;bottom:55px;width:min(390px,calc(100% - 40px));padding:22px}.poster-title{font-size:clamp(48px,13vw,68px)}.poster-note{top:28%;right:19px;width:88px;font-size:8px}.poster-index{bottom:14px;right:20px;font-size:8px}.poster-nav{padding:17px 20px}.poster-features{padding:22px 12px;gap:5px}.poster-feature{padding:8px 6px;flex-direction:column;gap:7px;text-align:center}.poster-feature span{font-size:8px;letter-spacing:.03em}.poster-feature svg{width:23px;height:23px}.poster-footer{padding:14px 20px;font-size:8px}.poster-footer span:last-child{display:none}}
+        @media(prefers-reduced-motion:reduce){.poster-page *{scroll-behavior:auto!important;transition:none!important}}
       `}</style>
 
-      {/* FLOATING PARTICLES */}
-      <div style={{ position: "fixed", inset: 0, pointerEvents: "none", zIndex: 0, overflow: "hidden" }}>
-        {[...Array(6)].map((_, i) => (
-          <div key={i} style={{
-            position: "absolute",
-            width: `${Math.random() * 120 + 40}px`,
-            height: `${Math.random() * 120 + 40}px`,
-            border: "1.5px solid rgba(139,111,71,0.12)",
-            borderRadius: i % 2 === 0 ? "50%" : "0",
-            top: `${10 + i * 15}%`,
-            left: `${5 + i * 17}%`,
-            transform: `rotate(${i * 23}deg) translate(${mousePos.x * (i % 2 === 0 ? 8 : -8)}px, ${mousePos.y * 6}px)`,
-            transition: "transform 1.5s ease",
-          }} />
-        ))}
-      </div>
-
-      {/* NAV */}
-      <nav style={{
-        position: "fixed", top: 0, left: 0, right: 0, zIndex: 100,
-        padding: "0 clamp(20px,5vw,60px)",
-        display: "flex", alignItems: "center", justifyContent: "space-between",
-        height: "60px",
-        background: scrollY > 60 ? "rgba(245,240,232,0.96)" : "transparent",
-        borderBottom: scrollY > 60 ? "1.5px solid #d4c4a0" : "none",
-        backdropFilter: scrollY > 60 ? "blur(8px)" : "none",
-        transition: "all 0.4s ease",
-      }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "12px" }}>
-          <svg width="28" height="28" viewBox="0 0 28 28">
-            <circle cx="14" cy="14" r="12" fill="none" stroke="#1a1008" strokeWidth="1.5" strokeDasharray="3 2" />
-            <text x="14" y="19" textAnchor="middle" fontSize="14" fontFamily="Caveat" fill="#1a1008">H</text>
-          </svg>
-          <span style={{ fontFamily: "'EB Garamond', serif", fontWeight: "700", fontSize: "18px", letterSpacing: "0.02em" }}>HealthGuard</span>
-        </div>
-        <div style={{ display: "flex", gap: "12px", alignItems: "center" }}>
-          <a href="#story" className="nav-pill">The Story</a>
-          <a href="#platform" className="nav-pill">Platform</a>
-          <a href="/login" className="nav-pill filled">Enter →</a>
+      <nav className="poster-nav" aria-label="Main navigation">
+        <a className="poster-brand" href="/" aria-label="HealthGuard home">
+          <span className="poster-seal">H</span><span className="poster-brand-name">HealthGuard</span>
+        </a>
+        <div className="poster-nav-actions">
+          <a className="poster-nav-link" href="/login">Sign in <span aria-hidden="true">↗</span></a>
         </div>
       </nav>
 
-      {/* ═══ HERO ═══ */}
-      <section ref={heroRef} style={{ minHeight: "100vh", padding: "0 clamp(20px,5vw,60px)", display: "flex", alignItems: "center", position: "relative", overflow: "hidden" }}>
-
-        {/* BIG BACKGROUND TEXT */}
-        <div style={{ position: "absolute", top: "50%", left: "50%", transform: "translate(-50%,-50%)", fontFamily: "'EB Garamond', serif", fontSize: "clamp(100px,18vw,240px)", fontWeight: "700", color: "rgba(26,16,8,0.04)", whiteSpace: "nowrap", userSelect: "none", letterSpacing: "-0.04em", lineHeight: 1 }}>
-          WATER KILLS
-        </div>
-
-        {/* HAND-DRAWN SVG LINES */}
-        <svg style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%", pointerEvents: "none" }} preserveAspectRatio="none">
-          <path d="M -20 200 Q 200 180 400 210 Q 600 240 800 195 Q 1000 155 1200 200 Q 1400 240 1600 190" fill="none" stroke="rgba(139,111,71,0.15)" strokeWidth="1.5"
-            strokeDasharray="800" style={{ animation: heroIn ? "scrawl 3s ease forwards" : "none" }} />
-          <path d="M -20 400 Q 300 370 600 405 Q 900 435 1200 390 Q 1400 370 1600 410" fill="none" stroke="rgba(192,57,43,0.1)" strokeWidth="1"
-            strokeDasharray="800" style={{ animation: heroIn ? "scrawl 3s 0.5s ease forwards" : "none", strokeDashoffset: heroIn ? 0 : 800 }} />
-          <circle cx="85%" cy="20%" r="180" fill="none" stroke="rgba(139,111,71,0.08)" strokeWidth="1" strokeDasharray="4 6" />
-          <circle cx="10%" cy="75%" r="120" fill="none" stroke="rgba(192,57,43,0.07)" strokeWidth="1" strokeDasharray="3 5" />
+      <section className="poster-hero" aria-labelledby="hero-title">
+        <svg className="poster-art" viewBox="0 0 1440 860" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Illustrated river, hills and village health post">
+          <defs>
+            <linearGradient id="posterSky" x1="0" x2="1" y1="0" y2="1"><stop stopColor="#326d8c"/><stop offset="1" stopColor="#9eb4ad"/></linearGradient>
+            <linearGradient id="posterHill" x1="0" x2="0" y1="0" y2="1"><stop stopColor="#477b88"/><stop offset="1" stopColor="#1f4c58"/></linearGradient>
+            <pattern id="posterGrain" width="8" height="8" patternUnits="userSpaceOnUse"><circle cx="1" cy="2" r=".7" fill="#263431"/><circle cx="6" cy="5" r=".55" fill="#fff"/></pattern>
+          </defs>
+          <rect width="1440" height="860" fill="#eee5d2"/>
+          <path d="M0 0h1440v550L0 625z" fill="url(#posterSky)"/>
+          <circle cx="830" cy="305" r="208" fill="#c83b32"/>
+          <circle cx="830" cy="305" r="223" fill="none" stroke="#f4eddc" strokeWidth="1.4" strokeDasharray="3 8" opacity=".65"/>
+          <path d="M0 448 151 335l70 53 152-179 121 125 124-90 118 108 127-169 137 169 91-109 158 172 101-89 90 59v190H0z" fill="#e5d8bd" opacity=".9"/>
+          <path d="m0 508 168-104 104 61 155-132 127 96 113-75 127 105 107-125 128 106 92-62 148 89 96-50v208H0z" fill="url(#posterHill)"/>
+          <path d="M0 565q180-61 325 8t303-12 305 6 295-6 212 17v282H0z" fill="#d0a276"/>
+          <path d="M0 624q204-43 380 16t319-8 332 7 409-11v232H0z" fill="#c58153"/>
+          <path d="M0 732q179-52 366-7t310-8 382 0 382-20v163H0z" fill="#ae6848"/>
+          {/* river, winding between the settlements */}
+          <path d="M1440 523c-153 28-251 61-324 115-72 54-122 87-228 89-114 2-171 54-222 133-32 50-83 84-152 0-55-66-126-96-249-98C161 760 82 787 0 820" fill="none" stroke="#e8ddc7" strokeWidth="43" opacity=".86"/>
+          <path d="M1440 523c-153 28-251 61-324 115-72 54-122 87-228 89-114 2-171 54-222 133-32 50-83 84-152 0-55-66-126-96-249-98C161 760 82 787 0 820" fill="none" stroke="#527f8a" strokeWidth="29"/>
+          <path d="M0 693q157 29 265-2t198 33M766 776q95-45 183-31t143-52" fill="none" stroke="#dbe3d9" strokeWidth="2" opacity=".6"/>
+          {/* village clinic */}
+          <g transform="translate(891 451)">
+            <path d="M0 61 92 0l94 61v108H0z" fill="#e9d9bd" stroke="#263431" strokeWidth="4"/>
+            <path d="m-11 63 103-75 106 75" fill="#b94736" stroke="#263431" strokeWidth="5"/>
+            <path d="M75 101h37v68H75z" fill="#385d61" stroke="#263431" strokeWidth="3"/>
+            <path d="M37 90h22v22H37zM133 90h22v22h-22z" fill="#7a9ba0" stroke="#263431" strokeWidth="3"/>
+            <path d="M91 24v33M75 40h33" stroke="#c83b32" strokeWidth="7"/>
+          </g>
+          {/* houses */}
+          <g stroke="#263431" strokeWidth="3">
+            <path d="M296 622h137v85H296z" fill="#d7b891"/><path d="m282 625 83-57 83 57" fill="#9e4d38" strokeWidth="5"/><path d="M349 662h30v45h-30z" fill="#3e6266"/>
+            <path d="M1198 616h150v98h-150z" fill="#d4b68d"/><path d="m1183 620 90-66 90 66" fill="#a7533b" strokeWidth="5"/><path d="M1263 662h30v52h-30z" fill="#3e6266"/>
+            <path d="M560 651h98v66h-98z" fill="#dfc8a4"/><path d="m547 653 62-48 64 48" fill="#9e4d38" strokeWidth="4"/>
+          </g>
+          {/* water point and signal rings */}
+          <g transform="translate(666 611)"><path d="M0 0h55M28 0v38M13 38h30M28-13v13" fill="none" stroke="#263431" strokeWidth="4"/><path d="M15 39h27l-5 24H20z" fill="#497d8b" stroke="#263431" strokeWidth="3"/><path d="M10-10q18-18 36 0M1-20q27-28 55 0" fill="none" stroke="#f4eddc" strokeWidth="2" opacity=".8"/></g>
+          {/* birds */}
+          <g fill="none" stroke="#172a31" strokeWidth="4" strokeLinecap="round"><path d="M1138 220q16-15 30 1 15-16 31 0"/><path d="M1225 275q12-12 24 1 13-13 25 0"/><path d="M1083 283q10-10 20 1 11-11 21 0"/></g>
+          {/* fine printmaking contours */}
+          <path className="contour" d="M15 283q103-103 208-12t212 4 203-44M32 314q96-80 196 1t205 12 185-38M1052 365q86-89 183-28t172-21M1054 391q89-63 176-9t190-19M67 475q80-47 164 4t159-15M1110 492q113-47 229 9"/>
+          <rect className="paper-grain" width="1440" height="860" fill="url(#posterGrain)"/>
+          <path d="M22 22h1396v816H22z" fill="none" stroke="#1d2928" strokeWidth="1" opacity=".25"/>
         </svg>
 
-        <div style={{ maxWidth: "1200px", width: "100%", margin: "0 auto", display: "grid", gridTemplateColumns: "1.2fr 0.8fr", gap: "60px", alignItems: "center", paddingTop: "80px", position: "relative", zIndex: 1 }}>
-
-          {/* LEFT */}
-          <div>
-            <div className={heroIn ? "anim-fadeleft" : ""} style={{ opacity: heroIn ? 1 : 0, marginBottom: "24px" }}>
-              <span className="mono" style={{ fontSize: "11px", letterSpacing: "0.2em", color: "#8b6f47", textTransform: "uppercase" }}>Northeast India · Est. 2025</span>
-            </div>
-
-            <div className={heroIn ? "anim-fadeup" : ""} style={{ opacity: heroIn ? 1 : 0, animationDelay: "0.1s" }}>
-              <h1 style={{ fontFamily: "'EB Garamond', serif", fontSize: "clamp(48px,7vw,92px)", fontWeight: "700", lineHeight: "1.0", letterSpacing: "-0.02em", color: "#1a1008" }}>
-                An outbreak<br />
-                <em style={{ color: "#c0392b" }}>doesn't announce</em><br />
-                itself.
-              </h1>
-            </div>
-
-            <div className={heroIn ? "anim-fadeup" : ""} style={{ opacity: heroIn ? 1 : 0, animationDelay: "0.25s", margin: "28px 0" }}>
-              <div style={{ position: "relative", paddingLeft: "24px", borderLeft: "3px solid #c0392b" }}>
-                <p style={{ fontFamily: "'EB Garamond', serif", fontSize: "clamp(16px,2vw,20px)", fontStyle: "italic", color: "#5a4030", lineHeight: "1.7" }}>
-                  But the data does — if you know how to listen. HealthGuard connects village symptom reports, water quality tests, and machine learning to give health workers a 7–14 day warning before an outbreak takes hold.
-                </p>
-              </div>
-            </div>
-
-            <div className={heroIn ? "anim-fadeup" : ""} style={{ opacity: heroIn ? 1 : 0, animationDelay: "0.4s", display: "flex", gap: "16px", flexWrap: "wrap", alignItems: "center" }}>
-              <a href="/login" style={{ background: "#1a1008", color: "#f5f0e8", padding: "14px 36px", fontFamily: "'Space Mono', monospace", fontSize: "13px", textDecoration: "none", letterSpacing: "0.06em", display: "inline-flex", alignItems: "center", gap: "10px", transition: "all 0.2s" }}
-                onMouseEnter={e => { e.currentTarget.style.background = "#c0392b"; }}
-                onMouseLeave={e => { e.currentTarget.style.background = "#1a1008"; }}>
-                <span className="dot-pulse" />
-                ENTER PLATFORM
-              </a>
-              <a href="#story" style={{ fontFamily: "'Caveat', cursive", fontSize: "20px", color: "#8b6f47", textDecoration: "none", borderBottom: "2px dashed #8b6f47", paddingBottom: "2px" }}>
-                read the story ↓
-              </a>
-            </div>
-
-            <div className={heroIn ? "anim-fadeup" : ""} style={{ opacity: heroIn ? 1 : 0, animationDelay: "0.55s", marginTop: "40px", display: "flex", gap: "24px", flexWrap: "wrap" }}>
-              {[["485K", "deaths/year\nfrom contaminated water"], ["72hrs", "avg outbreak\ndetection delay"], ["7–14", "days early\nwarning possible"]].map(([num, label]) => (
-                <div key={num} style={{ borderTop: "2px solid #1a1008", paddingTop: "12px", minWidth: "100px" }}>
-                  <div style={{ fontFamily: "'EB Garamond', serif", fontSize: "32px", fontWeight: "700", lineHeight: 1, color: "#1a1008" }}>{num}</div>
-                  <div style={{ fontFamily: "'Space Mono', monospace", fontSize: "10px", color: "#8b6f47", marginTop: "6px", lineHeight: "1.5", whiteSpace: "pre-line" }}>{label}</div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* RIGHT — field journal */}
-          <div style={{ position: "relative" }}>
-            <div style={{ position: "absolute", top: "-20px", right: "-20px", width: "200px", height: "200px", border: "1.5px dashed rgba(139,111,71,0.3)", borderRadius: "50%", animation: "breathe 4s ease-in-out infinite" }} />
-
-            <div className={`paper-card ${heroIn ? "anim-inkdrop" : ""}`} style={{ opacity: heroIn ? 1 : 0, animationDelay: "0.3s", padding: "32px", borderRadius: "4px", position: "relative", transform: "rotate(-1.5deg)" }}>
-              <div className="nail" style={{ top: "-8px", left: "32px" }} />
-              <div className="nail" style={{ top: "-8px", right: "32px" }} />
-
-              <div style={{ fontFamily: "'Caveat', cursive", fontSize: "13px", color: "#8b6f47", marginBottom: "16px", letterSpacing: "0.05em" }}>FIELD JOURNAL · ASSAM STATE HEALTH</div>
-
-              <div style={{ borderBottom: "1.5px solid #d4c4a0", paddingBottom: "16px", marginBottom: "16px" }}>
-                <div style={{ fontFamily: "'Caveat', cursive", fontSize: "22px", fontWeight: "700", color: "#1a1008", marginBottom: "8px" }}>Current Alert Status</div>
-                <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-                  {[
-                    { village: "Barpeta", sev: "RED", score: 87, bar: 87 },
-                    { village: "Nagaon Blk C", sev: "AMBER", score: 61, bar: 61 },
-                    { village: "Jorhat East", sev: "AMBER", score: 54, bar: 54 },
-                    { village: "Tezpur Ctr", sev: "GREEN", score: 22, bar: 22 },
-                  ].map(a => (
-                    <div key={a.village}>
-                      <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "4px" }}>
-                        <span style={{ fontFamily: "'Caveat', cursive", fontSize: "16px", color: "#1a1008" }}>{a.village}</span>
-                        <span className={`stamp ${a.sev === "RED" ? "red-stamp" : a.sev === "GREEN" ? "green-stamp" : ""}`} style={{ fontSize: "9px", padding: "2px 8px", transform: `rotate(${a.sev === "RED" ? "-2deg" : "1.5deg"})` }}>{a.sev}</span>
-                      </div>
-                      <div className="progress-line">
-                        <div className="progress-fill" style={{ width: heroIn ? `${a.bar}%` : "0%", background: a.sev === "RED" ? "#c0392b" : a.sev === "AMBER" ? "#e67e22" : "#27ae60" }} />
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div style={{ fontFamily: "'Caveat', cursive", fontSize: "14px", color: "#8b6f47" }}>
-                Last updated: <span style={{ color: "#1a1008" }}>2 minutes ago</span>
-              </div>
-
-              <div className="field-note" style={{ marginTop: "20px" }}>
-                🚨 Barpeta handpump #3 — coliform POSITIVE. Close immediately.
-              </div>
-            </div>
-          </div>
+        <div className="poster-copy">
+          <div className="poster-eyebrow">Community health · Northeast India</div>
+          <h1 id="hero-title" className="poster-title">Spot the signal.<br/><em>Stop the spread.</em></h1>
+          <p className="poster-sub">A village health early-warning network.</p>
+          <a className="poster-cta" href="/login">Enter HealthGuard <span aria-hidden="true">→</span></a>
         </div>
-
-        {/* SCROLL HINT */}
-        <div style={{ position: "absolute", bottom: "40px", left: "50%", transform: "translateX(-50%)", display: "flex", flexDirection: "column", alignItems: "center", gap: "6px", opacity: 0.5 }}>
-          <span style={{ fontFamily: "'Caveat', cursive", fontSize: "14px", color: "#8b6f47" }}>scroll to read the story</span>
-          <div style={{ width: "1.5px", height: "40px", background: "linear-gradient(to bottom, #8b6f47, transparent)" }} />
-        </div>
+        <div className="poster-note">Signals from<br/>every village<br/>matter</div>
+        <div className="poster-index">01 / COMMUNITY HEALTH · FIELD NETWORK</div>
       </section>
 
-      {/* ═══ STORY SECTION ═══ */}
-      <section id="story" style={{ background: "#1a1008", padding: "100px clamp(20px,5vw,60px)", position: "relative", overflow: "hidden" }}>
-        <div style={{ position: "absolute", top: "40px", left: "clamp(20px,5vw,60px)", fontFamily: "'Caveat', cursive", fontSize: "13px", color: "rgba(245,240,232,0.3)", letterSpacing: "0.15em", textTransform: "uppercase" }}>A story from the field</div>
-
-        <svg style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none", opacity: 0.06 }} preserveAspectRatio="none">
-          {inkStrokes.map((d, i) => (
-            <path key={i} d={d} fill="none" stroke="#f5f0e8" strokeWidth="2" transform={`scale(3,1) translate(0,${i * 120})`} />
-          ))}
-        </svg>
-
-        <div style={{ maxWidth: "900px", margin: "0 auto", position: "relative", zIndex: 1 }}>
-          <div style={{ textAlign: "center", marginBottom: "80px" }}>
-            <h2 style={{ fontFamily: "'EB Garamond', serif", fontSize: "clamp(36px,5vw,64px)", fontWeight: "400", color: "#f5f0e8", fontStyle: "italic", lineHeight: 1.2 }}>
-              This is what happens<br />when someone is watching.
-            </h2>
-          </div>
-
-          {stories.map((s, i) => {
-            const [ref, inView] = storyRefs[i];
-            return (
-              <div key={i} ref={ref} style={{ marginBottom: "80px", display: "grid", gridTemplateColumns: i % 2 === 0 ? "1fr 2fr" : "2fr 1fr", gap: "40px", alignItems: "start", opacity: inView ? 1 : 0, transform: inView ? "translateY(0)" : "translateY(40px)", transition: "all 0.9s cubic-bezier(0.22,1,0.36,1)" }}>
-
-                {i % 2 !== 0 && (
-                  <div style={{ textAlign: "right" }}>
-                    <div style={{ fontFamily: "'Caveat', cursive", fontSize: "72px", fontWeight: "700", color: "rgba(245,240,232,0.06)", lineHeight: 1 }}>0{i + 1}</div>
-                    <div className="stamp" style={{ color: s.accent, borderColor: s.accent, display: "inline-block" }}>{s.note}</div>
-                  </div>
-                )}
-
-                <div style={{ borderLeft: `3px solid ${s.accent}`, paddingLeft: "28px" }}>
-                  <div style={{ fontFamily: "'Space Mono', monospace", fontSize: "10px", color: "rgba(245,240,232,0.4)", letterSpacing: "0.1em", marginBottom: "8px", textTransform: "uppercase" }}>{s.date} · {s.location}</div>
-                  <div style={{ fontFamily: "'Caveat', cursive", fontSize: "16px", color: s.accent, marginBottom: "12px" }}>{s.narrator}</div>
-                  <p style={{ fontFamily: "'EB Garamond', serif", fontSize: "clamp(18px,2.5vw,24px)", color: "rgba(245,240,232,0.9)", lineHeight: "1.7", fontStyle: "italic" }}>
-                    "{s.text}"
-                  </p>
-                </div>
-
-                {i % 2 === 0 && (
-                  <div>
-                    <div style={{ fontFamily: "'Caveat', cursive", fontSize: "72px", fontWeight: "700", color: "rgba(245,240,232,0.06)", lineHeight: 1 }}>0{i + 1}</div>
-                    <div className="stamp" style={{ color: s.accent, borderColor: s.accent, display: "inline-block" }}>{s.note}</div>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-
-          <div style={{ textAlign: "center", paddingTop: "40px", borderTop: "1px solid rgba(245,240,232,0.1)" }}>
-            <p style={{ fontFamily: "'EB Garamond', serif", fontSize: "clamp(20px,3vw,32px)", color: "rgba(245,240,232,0.7)", fontStyle: "italic", marginBottom: "32px" }}>
-              This story happened because someone had the data.<br />
-              <span style={{ color: "#f5f0e8", fontWeight: "600" }}>HealthGuard makes this possible for every village.</span>
-            </p>
-          </div>
-        </div>
+      <section className="poster-features" aria-label="Platform capabilities">
+        <div className="poster-feature"><svg viewBox="0 0 28 28"><path d="M14 24s-9-5.7-9-12a5 5 0 0 1 9-3 5 5 0 0 1 9 3c0 6.3-9 12-9 12Z"/><path d="M14 9v8M10 13h8"/></svg><span>Health reports</span></div>
+        <div className="poster-feature"><svg viewBox="0 0 28 28"><path d="M14 3s7 8.1 7 14a7 7 0 1 1-14 0c0-5.9 7-14 7-14Z"/><path d="M10 18c.6 1.6 1.8 2.4 3.5 2.5"/></svg><span>Water monitoring</span></div>
+        <div className="poster-feature"><svg viewBox="0 0 28 28"><path d="M4 22V11h6v11M11 22V5h6v17M18 22v-8h6v8M3 23h22"/></svg><span>Early response</span></div>
       </section>
 
-      {/* ═══ PLATFORM ═══ */}
-      <section id="platform" ref={featRef} style={{ padding: "100px clamp(20px,5vw,60px)", background: "#f5f0e8", position: "relative" }}>
-        <div style={{ position: "absolute", top: "60px", right: "clamp(20px,5vw,60px)" }}>
-          <div className="stamp red-stamp anim-wiggle">System Active</div>
-        </div>
-
-        <div style={{ maxWidth: "1200px", margin: "0 auto" }}>
-          <div style={{ marginBottom: "64px" }}>
-            <div style={{ fontFamily: "'Space Mono', monospace", fontSize: "11px", color: "#8b6f47", letterSpacing: "0.2em", textTransform: "uppercase", marginBottom: "16px" }}>The platform</div>
-            <h2 style={{ fontFamily: "'EB Garamond', serif", fontSize: "clamp(36px,5vw,64px)", fontWeight: "700", color: "#1a1008", lineHeight: 1.1 }}>
-              Built for the field.<br />Not for a boardroom.
-            </h2>
-          </div>
-
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "2px", background: "#d4c4a0" }}>
-            {[
-              { num: "01", title: "Health Reporting", body: "ASHA workers submit daily symptom counts, suspected cases, and household observations from any browser.", icon: "🩺" },
-              { num: "02", title: "Water Monitoring", body: "pH, turbidity, coliform flags, chlorine levels — logged per source, per date, with automatic contamination scoring.", icon: "💧" },
-              { num: "03", title: "Risk Engine", body: "Threshold rules fire instantly. ML model estimates 7–14 day outbreak probability. Every score is fully explained.", icon: "⚡" },
-              { num: "04", title: "Alert System", body: "Green, amber, red. Every alert links to the village, water source, and symptom data that triggered it.", icon: "🔔" },
-              { num: "05", title: "Intervention Tracker", body: "Field visits, closures, chlorine distribution, medical camps — logged end to end until resolution.", icon: "🚑" },
-              { num: "06", title: "District Dashboard", body: "Heatmaps, trend charts, hotspot rankings, and alert aging — everything a district officer needs to act.", icon: "🗺️" },
-            ].map((f, i) => (
-              <div key={i} style={{ background: "#fdfaf3", padding: "36px 32px", transition: "all 0.3s", cursor: "default" }}
-                onMouseEnter={e => { e.currentTarget.style.background = "#1a1008"; e.currentTarget.style.color = "#f5f0e8"; e.currentTarget.querySelectorAll("*").forEach(el => el.style && (el.style.color = el.dataset.keep ? el.dataset.keep : "")); }}
-                onMouseLeave={e => { e.currentTarget.style.background = "#fdfaf3"; e.currentTarget.style.color = "#1a1008"; }}>
-                <div style={{ fontSize: "28px", marginBottom: "16px" }}>{f.icon}</div>
-                <div style={{ fontFamily: "'Space Mono', monospace", fontSize: "10px", color: "#8b6f47", letterSpacing: "0.15em", marginBottom: "8px" }}>{f.num}</div>
-                <h3 style={{ fontFamily: "'EB Garamond', serif", fontSize: "22px", fontWeight: "700", marginBottom: "12px", lineHeight: 1.2 }}>{f.title}</h3>
-                <p style={{ fontFamily: "'EB Garamond', serif", fontSize: "16px", lineHeight: "1.7", opacity: 0.75 }}>{f.body}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* ═══ CTA ═══ */}
-      <section ref={ctaRef} style={{ background: "#c0392b", padding: "100px clamp(20px,5vw,60px)", position: "relative", overflow: "hidden" }}>
-        <div style={{ position: "absolute", inset: 0, backgroundImage: "repeating-linear-gradient(45deg, rgba(255,255,255,0.03) 0px, rgba(255,255,255,0.03) 1px, transparent 1px, transparent 12px)", pointerEvents: "none" }} />
-
-        <svg style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" }} preserveAspectRatio="none">
-          <circle cx="90%" cy="50%" r="300" fill="rgba(255,255,255,0.04)" />
-          <circle cx="10%" cy="20%" r="150" fill="rgba(255,255,255,0.03)" />
-        </svg>
-
-        <div style={{ maxWidth: "800px", margin: "0 auto", textAlign: "center", position: "relative", zIndex: 1 }}>
-          <div className={ctaIn ? "anim-fadeup" : ""} style={{ opacity: ctaIn ? 1 : 0 }}>
-            <div style={{ fontFamily: "'Caveat', cursive", fontSize: "22px", color: "rgba(255,255,255,0.7)", marginBottom: "20px" }}>
-              The next Priya Devi is waiting for this tool.
-            </div>
-            <h2 style={{ fontFamily: "'EB Garamond', serif", fontSize: "clamp(40px,6vw,80px)", fontWeight: "700", color: "#fff", lineHeight: 1.05, letterSpacing: "-0.02em", marginBottom: "32px" }}>
-              Every hour of early warning<br />saves lives.
-            </h2>
-            <p style={{ fontFamily: "'EB Garamond', serif", fontSize: "20px", color: "rgba(255,255,255,0.75)", fontStyle: "italic", marginBottom: "48px", lineHeight: 1.7 }}>
-              No hardware. No installation. Just a browser, a health worker, and the will to act before it's too late.
-            </p>
-            <div style={{ display: "flex", gap: "16px", justifyContent: "center", flexWrap: "wrap" }}>
-              <a href="/login" style={{ background: "#fff", color: "#c0392b", padding: "16px 48px", fontFamily: "'Space Mono', monospace", fontSize: "13px", textDecoration: "none", letterSpacing: "0.08em", fontWeight: "700", transition: "all 0.2s", display: "inline-block" }}
-                onMouseEnter={e => { e.currentTarget.style.background = "#1a1008"; e.currentTarget.style.color = "#fff"; }}
-                onMouseLeave={e => { e.currentTarget.style.background = "#fff"; e.currentTarget.style.color = "#c0392b"; }}>
-                ENTER HEALTHGUARD →
-              </a>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* FOOTER */}
-      <footer style={{ background: "#0f0a04", padding: "40px clamp(20px,5vw,60px)", borderTop: "1px solid #2a2010" }}>
-        <div style={{ maxWidth: "1200px", margin: "0 auto", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "20px" }}>
-          <div>
-            <span style={{ fontFamily: "'EB Garamond', serif", fontWeight: "700", fontSize: "18px", color: "#f5f0e8" }}>HealthGuard</span>
-            <span style={{ fontFamily: "'Caveat', cursive", fontSize: "15px", color: "#8b6f47", marginLeft: "12px" }}>Community Disease Early Warning</span>
-          </div>
-          <div style={{ fontFamily: "'Space Mono', monospace", fontSize: "10px", color: "#4a3a20", letterSpacing: "0.1em" }}>
-            SIH25001 · NORTHEAST INDIA RURAL HEALTH · 2025
-          </div>
-        </div>
-      </footer>
-    </div>
+      <footer className="poster-footer"><span>HealthGuard</span><span>Community disease early warning</span></footer>
+    </main>
   );
 }
-
