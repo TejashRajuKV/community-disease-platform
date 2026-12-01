@@ -3,6 +3,7 @@ import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, BarChart, 
 import SeasonalAlert from '../components/SeasonalAlert';
 import NotificationBell from '../components/NotificationBell';
 import ReportingFollowup from '../components/ReportingFollowup';
+import DistrictHandover from '../components/DistrictHandover';
 import { indiaDate } from '../utils/districtHandover';
 
 import { API, clearSession } from "../utils/api";
@@ -370,6 +371,9 @@ export default function Dashboard() {
                 </div>
               </section>
               <ReportingFollowup villages={villages} reports={symptomReports} windowStart={reportingWindow[0].key} windowEnd={reportingWindow[6].key} />
+              {["admin", "district_officer"].includes(currentUser?.role) &&
+                <DistrictHandover villages={villages} reports={symptomReports} alerts={alerts} interventions={interventions}
+                  start={reportingWindow[0].key} end={reportingWindow[6].key} />}
               {/* STAT CARDS */}
               <div className="dashboard-stats" style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: "16px", marginBottom: "24px" }}>
                 {[

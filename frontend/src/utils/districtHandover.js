@@ -24,3 +24,33 @@ export function downloadCSV(filename, rows) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+export function buildHandover({ villages, reports, alerts, interventions, start, end }) {
+  const villageById = new Map(villages.map(village => [village.id, village]));
+  const rows = [["Category", "District", "Village", "Status", "Date", "Severity", "Owner", "Due date", "Action"]];
+  const lastReport = new Map();
+  for (const report of reports) {
+    const date = report.reportDate?.slice(0, 10);
+    if (date && date <= end && date > (lastReport.get(report.villageId) || "")) lastReport.set(report.villageId, date);
+  }
+  for (const village of villages) {
+    const last = lastReport.get(village.id);
+    if (!last || last < start) rows.push(["Reporting gap", village.district, village.name, last ? "No report this week" : "No report on record", last]);
+  }
+  for (const alert of alerts) {
+    const village = villageById.get(alert.villageId);
+    if (village && alert.status !== "resolved") rows.push([
+      "Active alert", village.district, village.name, alert.status,
+      alert.generatedAt ? indiaDate(new Date(alert.generatedAt)) : "",
+      alert.severity, alert.assignee?.name, alert.dueDate?.slice(0, 10),
+    ]);
+  }
+  for (const intervention of interventions) {
+    const village = villageById.get(intervention.alert?.villageId);
+    if (!village || intervention.status !== "completed") continue;
+    const date = intervention.completedAt ? indiaDate(new Date(intervention.completedAt)) : "";
+    if (date >= start && date <= end) rows.push([
+      "Completed action", village.district, village.name, "completed", date, "", "", "", intervention.actionType,
+    ]);
+  }
+  return rows;
+}
