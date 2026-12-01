@@ -4,6 +4,7 @@ import LoginPage from './pages/LoginPage';
 import Dashboard from './pages/Dashboard';
 import AlertsPage from './pages/AlertsPage';
 import VillagesPage from './pages/VillagesPage';
+import VillageDetailPage from './pages/VillageDetailPage';
 import SymptomReportPage from './pages/SymptomReportPage';
 import WaterSourcesPage from './pages/WaterSourcesPage';
 import InterventionsPage from './pages/InterventionsPage';
@@ -20,6 +21,7 @@ function App() {
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/alerts" element={<AlertsPage />} />
         <Route path="/villages" element={<VillagesPage />} />
+        <Route path="/villages/:id" element={<VillageDetailPage />} />
         <Route path="/symptom-reports" element={<SymptomReportPage />} />
         <Route path="/water-sources" element={<WaterSourcesPage />} />
         <Route path="/interventions" element={<InterventionsPage />} />

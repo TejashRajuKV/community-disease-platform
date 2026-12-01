@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
+import { LineChart, Line, ResponsiveContainer } from "recharts";
 
-const API = "http://localhost:3001";
+import { API, clearSession } from "../utils/api";
 const token = () => localStorage.getItem("token");
 
 const navItems = [
@@ -25,7 +26,7 @@ export default function PredictionsPage() {
       headers: { Authorization: `Bearer ${token()}` }
     })
       .then(res => {
-        if (res.status === 401) { localStorage.clear(); window.location.href = "/login"; }
+        if (res.status === 401) { clearSession(); window.location.href = "/login"; }
         return res.json();
       })
       .then(data => {
@@ -108,6 +109,14 @@ export default function PredictionsPage() {
                       </div>
                       <span className="stamp" style={{ color: p.riskColor }}>{p.riskClass}</span>
                     </div>
+
+                    {/* Low confidence flag */}
+                    {(p.reportCount || 0) < 3 && (
+                      <div style={{ background: "#fff9e6", border: "1px solid #f0d060", padding: "6px 8px", marginBottom: "12px", display: "flex", alignItems: "center", gap: "6px" }}>
+                        <span style={{ fontSize: "12px" }}>⚠️</span>
+                        <span style={{ fontFamily: "'DM Sans', sans-serif", fontSize: "10px", color: "#5a4030", fontWeight: "500" }}>Low Confidence ({p.reportCount || 0} reports)</span>
+                      </div>
+                    )}
                     
                     <div style={{ background: "#f5f0e8", border: `1px solid ${p.riskColor}`, padding: "12px", marginBottom: "12px" }}>
                       <div style={{ fontFamily: "'Space Mono', monospace", fontSize: "9px", color: "#8b6f47", marginBottom: "4px" }}>RISK SCORE</div>
@@ -118,6 +127,17 @@ export default function PredictionsPage() {
                         </div>
                       </div>
                     </div>
+                    
+                    {/* Sparkline */}
+                    {p.trendData && p.trendData.length > 0 && (
+                      <div style={{ marginBottom: "12px", height: "40px" }}>
+                        <ResponsiveContainer width="100%" height="100%">
+                          <LineChart data={p.trendData}>
+                            <Line type="monotone" dataKey="total" stroke={p.riskColor} strokeWidth={2} dot={false} isAnimationActive={false} />
+                          </LineChart>
+                        </ResponsiveContainer>
+                      </div>
+                    )}
                     
                     {p.factors && p.factors.length > 0 && (
                       <div style={{ fontFamily: "'DM Sans', sans-serif", fontSize: "12px", color: "#5a4030", fontStyle: "italic" }}>

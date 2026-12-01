@@ -1,13 +1,13 @@
 import { useState, useEffect } from "react";
 
-const API = "http://localhost:3001";
+import { API, clearSession } from "../utils/api";
 const token = () => localStorage.getItem("token");
 const apiFetch = async (path, options = {}) => {
   const res = await fetch(`${API}${path}`, {
     ...options,
     headers: { Authorization: `Bearer ${token()}`, "Content-Type": "application/json", ...options.headers },
   });
-  if (res.status === 401) { localStorage.clear(); window.location.href = "/login"; }
+  if (res.status === 401) { clearSession(); window.location.href = "/login"; }
   return res.json();
 };
 
@@ -30,6 +30,7 @@ export default function VillagesPage() {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [search, setSearch] = useState("");
+  const [districtFilter, setDistrictFilter] = useState("all");
   const [form, setForm] = useState({ name: "", population: "", block: "", district: "", latitude: "", longitude: "" });
 
   useEffect(() => {
@@ -59,7 +60,13 @@ export default function VillagesPage() {
     return { level: "OK", color: "#27ae60", score: 15 };
   };
 
-  const filtered = villages.filter(v => v.name?.toLowerCase().includes(search.toLowerCase()) || v.block?.toLowerCase().includes(search.toLowerCase()));
+  const uniqueDistricts = [...new Set(villages.map(v => v.district))].filter(Boolean).sort();
+
+  const filtered = villages.filter(v => {
+    const matchSearch = v.name?.toLowerCase().includes(search.toLowerCase()) || v.block?.toLowerCase().includes(search.toLowerCase());
+    const matchDistrict = districtFilter === "all" || v.district === districtFilter;
+    return matchSearch && matchDistrict;
+  });
 
   return (
     <div style={{ display: "flex", height: "100vh", fontFamily: "'DM Sans', sans-serif", background: "#f5f0e8", overflow: "hidden" }}>
@@ -124,6 +131,10 @@ export default function VillagesPage() {
             <div style={{ fontFamily: "'Space Mono', monospace", fontSize: "10px", color: "#8b6f47" }}>{villages.length} villages monitored</div>
           </div>
           <div style={{ display: "flex", gap: "12px", alignItems: "center" }}>
+            <select value={districtFilter} onChange={e => setDistrictFilter(e.target.value)} style={{ padding: "8px 14px", border: "1.5px solid #d4c4a0", background: "#fdfaf3", fontFamily: "'EB Garamond', serif", fontSize: "15px", color: "#1a1008", outline: "none", cursor: "pointer" }}>
+              <option value="all">All Districts</option>
+              {uniqueDistricts.map(d => <option key={d} value={d}>{d}</option>)}
+            </select>
             <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search villages..." style={{ padding: "8px 14px", border: "1.5px solid #d4c4a0", background: "#fdfaf3", fontFamily: "'EB Garamond', serif", fontSize: "15px", color: "#1a1008", outline: "none", width: "200px" }} />
             <button className="btn-dark" onClick={() => setShowForm(!showForm)}>+ ADD VILLAGE</button>
           </div>
@@ -190,8 +201,18 @@ export default function VillagesPage() {
                           <div style={{ fontFamily: "'EB Garamond', serif", fontSize: "20px", fontWeight: "700", color: risk.color }}>{alerts.filter(a => a.villageId === v.id).length}</div>
                         </div>
                       </div>
-                      <div className="risk-bar">
+                      <div className="risk-bar" style={{ marginBottom: "12px" }}>
                         <div className="risk-fill" style={{ width: `${risk.score}%`, background: risk.color, transition: "width 1s ease" }} />
+                      </div>
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                        <div style={{ fontFamily: "'Space Mono', monospace", fontSize: "9px", color: "#b0a090" }}>
+                          Added {v.createdAt ? new Date(v.createdAt).toLocaleDateString("en-IN") : "—"}
+                        </div>
+                        <a href={`/villages/${v.id}`} onClick={e => e.stopPropagation()} style={{ fontFamily: "'Space Mono', monospace", fontSize: "9px", color: "#1a1008", textDecoration: "none", border: "1px solid #d4c4a0", padding: "3px 10px", transition: "all 0.2s" }}
+                          onMouseEnter={e => { e.currentTarget.style.background = "#1a1008"; e.currentTarget.style.color = "#f5f0e8"; }}
+                          onMouseLeave={e => { e.currentTarget.style.background = "transparent"; e.currentTarget.style.color = "#1a1008"; }}>
+                          VIEW DETAIL →
+                        </a>
                       </div>
                     </div>
                   );

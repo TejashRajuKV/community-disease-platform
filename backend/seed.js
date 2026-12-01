@@ -36,6 +36,8 @@ async function main() {
     { name: 'Goalpara Rural', population: 2100, block: 'Goalpara Block', district: 'Goalpara', latitude: 26.17, longitude: 90.62 },
     { name: 'Silchar South', population: 3600, block: 'Silchar Block', district: 'Cachar', latitude: 24.82, longitude: 92.80 },
     { name: 'Kokrajhar West', population: 1700, block: 'Kokrajhar Block', district: 'Kokrajhar', latitude: 26.40, longitude: 90.27 },
+    // ✅ CLEAN DEMO VILLAGE — low risk, good water, successful intervention outcome
+    { name: 'Dhubri Clean Village', population: 1400, block: 'Dhubri Block', district: 'Dhubri', latitude: 26.02, longitude: 89.98 },
   ];
 
   const villages = await Promise.all(villageData.map(v => prisma.village.create({ data: v })));
@@ -167,6 +169,12 @@ async function main() {
       generatedAt: new Date('2026-05-01T08:00:00'),
       reasonSummary: 'Low-level monitoring alert. Cases within normal range. Water quality good.',
     },
+    // Dhubri — GREEN healthy
+    {
+      villageId: villages[8].id, severity: 'green', riskScore: 11, status: 'resolved',
+      generatedAt: new Date('2026-05-15T10:00:00'),
+      reasonSummary: 'All water tests clear. No significant cases reported for 3 weeks. Model village for community hygiene.',
+    },
   ];
 
   const alerts = await Promise.all(alertData.map(a => prisma.alert.create({ data: a })));
@@ -243,11 +251,11 @@ async function main() {
   console.log('   worker@test.com / admin123 (Health Worker)');
   console.log('   doctor@test.com / admin123 (District Officer)');
   console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
-  console.log('🏘  8 villages across Assam');
+  console.log('🏘  9 villages across Assam (including 1 clean demo village)');
   console.log('💧 12 water sources');
   console.log('🧪  8 water test results');
   console.log('🩺 19 symptom reports');
-  console.log('🔔  7 alerts (2 red, 4 amber, 1 green resolved)');
+  console.log('🔔  8 alerts (2 red, 4 amber, 2 green resolved)');
   console.log('🚑  8 interventions');
   console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
   console.log('\n🎯 Demo story: Barpeta Village outbreak arc');

@@ -164,12 +164,19 @@ router.get('/', authMiddleware, async (req, res) => {
     const predictions = villages.map(village => {
       const allWaterTests = village.waterSources.flatMap(ws => ws.waterTests);
       const result = calculateRiskScore(village.symptomReports, allWaterTests, village.population);
+      const trendData = village.symptomReports.slice(-7).map(r => ({
+        date: new Date(r.reportDate).toLocaleDateString("en-IN", { month: "short", day: "numeric" }),
+        total: r.diarrheaCount + r.vomitingCount + r.feverCount + r.jaundiceCount
+      }));
+
       return {
         villageId: village.id,
         villageName: village.name,
         block: village.block,
         district: village.district,
         population: village.population,
+        reportCount: village.symptomReports.length,
+        trendData,
         ...result,
       };
     });
@@ -197,12 +204,19 @@ router.get('/:villageId', authMiddleware, async (req, res) => {
     const allWaterTests = village.waterSources.flatMap(ws => ws.waterTests);
     const result = calculateRiskScore(village.symptomReports, allWaterTests, village.population);
 
+    const trendData = village.symptomReports.slice(-7).map(r => ({
+      date: new Date(r.reportDate).toLocaleDateString("en-IN", { month: "short", day: "numeric" }),
+      total: r.diarrheaCount + r.vomitingCount + r.feverCount + r.jaundiceCount
+    }));
+
     res.json({
       villageId: village.id,
       villageName: village.name,
       block: village.block,
       district: village.district,
       population: village.population,
+      reportCount: village.symptomReports.length,
+      trendData,
       ...result,
     });
   } catch (err) {

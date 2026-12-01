@@ -1,13 +1,14 @@
 import { useState, useEffect } from "react";
+import { getWaterSourceStatus } from "../utils/publicHealth";
 
-const API = "http://localhost:3001";
+import { API, clearSession } from "../utils/api";
 const token = () => localStorage.getItem("token");
 const apiFetch = async (path, options = {}) => {
   const res = await fetch(`${API}${path}`, {
     ...options,
     headers: { Authorization: `Bearer ${token()}`, "Content-Type": "application/json", ...options.headers },
   });
-  if (res.status === 401) { localStorage.clear(); window.location.href = "/login"; }
+  if (res.status === 401) { clearSession(); window.location.href = "/login"; }
   return res.json();
 };
 
@@ -63,12 +64,7 @@ export default function WaterSourcesPage() {
     setSubmitting(false);
   };
 
-  const getSourceRisk = (source) => {
-    const tests = source.waterTests || [];
-    if (tests.some(t => t.coliformFlag)) return { level: "UNSAFE", color: "#c0392b" };
-    if (tests.some(t => t.contaminationScore > 0.6)) return { level: "RISK", color: "#e67e22" };
-    return { level: "SAFE", color: "#27ae60" };
-  };
+  const getSourceRisk = (source) => getWaterSourceStatus(source);
 
   return (
     <div style={{ display: "flex", height: "100vh", fontFamily: "'DM Sans', sans-serif", background: "#f5f0e8", overflow: "hidden" }}>
