@@ -1,14 +1,19 @@
 import { useState, useEffect } from "react";
+import { createSubmissionId, reportStorage } from "../utils/reportStorage";
+import { indiaDate } from "../utils/districtHandover";
 
-const API = "http://localhost:3001";
+import { API, clearSession } from "../utils/api";
 const token = () => localStorage.getItem("token");
 const apiFetch = async (path, options = {}) => {
   const res = await fetch(`${API}${path}`, {
+    signal: AbortSignal.timeout?.(15000),
     ...options,
     headers: { Authorization: `Bearer ${token()}`, "Content-Type": "application/json", ...options.headers },
   });
-  if (res.status === 401) { localStorage.clear(); window.location.href = "/login"; }
-  return res.json();
+  if (res.status === 401) { clearSession(); window.location.href = "/login"; }
+  const data = await res.json();
+  if (!res.ok) throw Object.assign(new Error(data.message || "Request failed."), { status: res.status });
+  return data;
 };
 
 const navItems = [
@@ -46,25 +51,92 @@ const Sidebar = ({ open, setOpen }) => (
   </aside>
 );
 
+const newForm = () => ({
+  villageId: "", reportDate: indiaDate(new Date()),
+  diarrheaCount: 0, vomitingCount: 0, feverCount: 0, jaundiceCount: 0,
+  householdsAffected: 0, sourceType: "ASHA worker",
+});
+
 export function SymptomReportPage() {
-  const [villages, setVillages] = useState([]);
+  const [storage] = useState(reportStorage);
+  const [draft] = useState(() => storage?.read("draft", null));
+  const [pending, setPending] = useState(() => storage?.pending() || []);
+  const [notice, setNotice] = useState("");
+  const [online, setOnline] = useState(() => navigator.onLine);
+  const [villages, setVillages] = useState(() => storage?.read("villages", []) || []);
   const [reports, setReports] = useState([]);
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [success, setSuccess] = useState(false);
-  const [form, setForm] = useState({
-    villageId: "", reportDate: new Date().toISOString().split("T")[0],
-    diarrheaCount: 0, vomitingCount: 0, feverCount: 0, jaundiceCount: 0,
-    householdsAffected: 0, sourceType: "ASHA worker",
-  });
+  const [error, setError] = useState("");
+  const [isZeroReport, setIsZeroReport] = useState(Boolean(draft?.isZeroReport));
+  const [form, setForm] = useState(() => draft?.form || newForm());
 
   useEffect(() => {
     if (!token()) { window.location.href = "/login"; return; }
-    Promise.all([apiFetch("/villages"), apiFetch("/symptom-reports")]).then(([v, r]) => {
+    const updateConnection = () => setOnline(navigator.onLine);
+    const updateOutbox = () => setPending(storage?.pending() || []);
+    window.addEventListener("online", updateConnection);
+    window.addEventListener("offline", updateConnection);
+    window.addEventListener("storage", updateOutbox);
+    apiFetch("/villages").then(v => {
       setVillages(Array.isArray(v) ? v : []);
-      setReports(Array.isArray(r) ? r : []);
-    });
-  }, []);
+      try { storage?.write("villages", v.map(({ id, name, block }) => ({ id, name, block }))); } catch { /* Online reporting remains available */ }
+    }).catch(() => setNotice("Using saved villages. Connect to refresh the list."));
+    apiFetch("/symptom-reports").then(r => setReports(Array.isArray(r) ? r : [])).catch(() => {});
+    return () => {
+      window.removeEventListener("online", updateConnection);
+      window.removeEventListener("offline", updateConnection);
+      window.removeEventListener("storage", updateOutbox);
+    };
+  }, [storage]);
+
+  useEffect(() => {
+    if (!draft) {
+      const requestedVillage = new URLSearchParams(window.location.search).get("village");
+      if (villages.some(village => village.id === requestedVillage)) {
+        setForm(previous => previous.villageId ? previous : { ...previous, villageId: requestedVillage });
+      }
+    }
+  }, [draft, villages]);
+
+  const saveDraft = () => {
+    try {
+      if (!storage) throw new Error();
+      storage.write("draft", { form, isZeroReport });
+      setNotice("Draft saved on this device.");
+    } catch { setError("The draft could not be saved on this device."); }
+  };
+
+  const deliver = async entry => {
+    if (storage && reportStorage()?.accountId !== storage.accountId) throw new Error("Sign back in to send these reports.");
+    const { report } = await apiFetch("/symptom-reports", { method: "POST", body: JSON.stringify(entry.payload) });
+    if (!report?.id) throw new Error("The server did not confirm the report.");
+    storage?.remove(`pending:${entry.payload.submissionId}`);
+    const village = villages.find(item => item.id === report.villageId);
+    setReports(previous => [{ ...report, village }, ...previous.filter(item => item.id !== report.id)]);
+  };
+
+  const syncPending = async () => {
+    if (submitting) return;
+    setSubmitting(true);
+    let sent = 0;
+    try {
+      for (const entry of storage?.pending() || []) {
+        try { await deliver(entry); sent++; } catch (error) {
+          if ([400, 422].includes(error.status)) {
+            storage.write(`pending:${entry.payload.submissionId}`, { ...entry, error: error.message });
+          }
+          if (!error.status || error.status === 401 || error.status >= 500) break;
+        }
+      }
+    } finally {
+      const remaining = storage?.pending() || [];
+      setPending(remaining);
+      setNotice(`${sent} sent. ${remaining.length} still pending.`);
+      setSubmitting(false);
+    }
+  };
 
   const total = parseInt(form.diarrheaCount || 0) + parseInt(form.vomitingCount || 0) + parseInt(form.feverCount || 0) + parseInt(form.jaundiceCount || 0);
   const riskLevel = total > 30 ? "RED" : total > 10 ? "AMBER" : "GREEN";
@@ -73,13 +145,41 @@ export function SymptomReportPage() {
   const handleSubmit = async () => {
     if (!form.villageId) { alert("Please select a village"); return; }
     setSubmitting(true);
-    await apiFetch("/symptom-reports", { method: "POST", body: JSON.stringify({ ...form, diarrheaCount: parseInt(form.diarrheaCount), vomitingCount: parseInt(form.vomitingCount), feverCount: parseInt(form.feverCount), jaundiceCount: parseInt(form.jaundiceCount), householdsAffected: parseInt(form.householdsAffected) }) });
-    setSuccess(true);
-    setForm({ villageId: "", reportDate: new Date().toISOString().split("T")[0], diarrheaCount: 0, vomitingCount: 0, feverCount: 0, jaundiceCount: 0, householdsAffected: 0, sourceType: "ASHA worker" });
-    setTimeout(() => setSuccess(false), 4000);
-    const r = await apiFetch("/symptom-reports");
-    setReports(Array.isArray(r) ? r : []);
-    setSubmitting(false);
+    setSuccess(false);
+    setError("");
+    setNotice("");
+    const payload = {
+      ...form,
+      diarrheaCount: isZeroReport ? 0 : parseInt(form.diarrheaCount),
+      vomitingCount: isZeroReport ? 0 : parseInt(form.vomitingCount),
+      feverCount: isZeroReport ? 0 : parseInt(form.feverCount),
+      jaundiceCount: isZeroReport ? 0 : parseInt(form.jaundiceCount),
+      householdsAffected: isZeroReport ? 0 : parseInt(form.householdsAffected),
+    };
+    const entrySignature = JSON.stringify(payload);
+    const existing = storage?.pending().find(item => item.signature === entrySignature);
+    let entry = existing;
+    try {
+      entry ??= {
+        signature: entrySignature, villageName: villages.find(item => item.id === form.villageId)?.name,
+        payload: { ...payload, submissionId: createSubmissionId() },
+      };
+      if (storage) storage.write(`pending:${entry.payload.submissionId}`, entry);
+      if (!online && !storage) throw new Error("Device storage is unavailable.");
+      if (online) {
+        await deliver(entry);
+        setSuccess(true);
+      } else setNotice("Saved to the outbox. Send it when you reconnect.");
+      storage?.remove("draft");
+      setForm(newForm());
+      setIsZeroReport(false);
+    } catch (error) {
+      if ([400, 422].includes(error.status)) storage?.remove(`pending:${entry.payload.submissionId}`);
+      setError([`The report could not be confirmed. Your entries are still here.`, error.status ? error.message : ""].filter(Boolean).join(" "));
+    } finally {
+      setPending(storage?.pending() || []);
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -125,6 +225,26 @@ export function SymptomReportPage() {
             </div>
 
             <div style={{ position: "relative", zIndex: 1 }}>
+              {error && <p role="alert" style={{ color: "#a12823", marginBottom: 16 }}>{error}</p>}
+              <section className="workflow-card" aria-label="Report outbox">
+                <strong>Outbox · {pending.length} pending</strong>
+                {!online && <p>Offline</p>}
+                {notice && <p role="status">{notice}</p>}
+                {pending.length > 0 && <ul>{pending.map(({ payload, villageName, error: entryError }) => <li key={payload.submissionId}>
+                  {villageName || "Village"} · {payload.reportDate}
+                  {entryError && <div>
+                    <p>{entryError}</p>
+                    <button type="button" disabled={submitting} onClick={() => {
+                      setForm({ ...payload, submissionId: undefined });
+                      setIsZeroReport(false);
+                      storage.remove(`pending:${payload.submissionId}`);
+                      setPending(storage.pending());
+                      setNotice("Correct the rejected report and submit again.");
+                    }}>Correct report</button>
+                  </div>}
+                </li>)}</ul>}
+                {pending.length > 0 && <button type="button" onClick={syncPending} disabled={!online || submitting}>Send pending reports</button>}
+              </section>
               {success && (
                 <div className="success-pop" style={{ background: "#e8f5ef", border: "1.5px solid #27ae60", padding: "16px 20px", marginBottom: "24px", display: "flex", alignItems: "center", gap: "12px" }}>
                   <span style={{ fontSize: "20px" }}>✅</span>
@@ -137,8 +257,8 @@ export function SymptomReportPage() {
 
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "24px", marginBottom: "28px" }}>
                 <div>
-                  <label style={{ fontFamily: "'Space Mono', monospace", fontSize: "10px", color: "#8b6f47", letterSpacing: "0.12em", display: "block", marginBottom: "8px" }}>SELECT VILLAGE *</label>
-                  <select className="sketch-input" value={form.villageId} onChange={e => setForm(p => ({ ...p, villageId: e.target.value }))}>
+                  <label htmlFor="report-village" style={{ fontFamily: "'Space Mono', monospace", fontSize: "10px", color: "#8b6f47", letterSpacing: "0.12em", display: "block", marginBottom: "8px" }}>SELECT VILLAGE *</label>
+                  <select id="report-village" className="sketch-input" value={form.villageId} onChange={e => setForm(p => ({ ...p, villageId: e.target.value }))}>
                     <option value="">Choose a village...</option>
                     {villages.map(v => <option key={v.id} value={v.id}>{v.name} — {v.block}</option>)}
                   </select>
@@ -149,7 +269,14 @@ export function SymptomReportPage() {
                 </div>
               </div>
 
-              <div style={{ marginBottom: "28px" }}>
+              <div style={{ marginBottom: "20px", display: "flex", alignItems: "center", gap: "10px" }}>
+                <input type="checkbox" id="zeroReport" checked={isZeroReport} onChange={e => setIsZeroReport(e.target.checked)} style={{ width: "18px", height: "18px", accentColor: "#27ae60" }} />
+                <label htmlFor="zeroReport" style={{ fontFamily: "'DM Sans', sans-serif", fontSize: "16px", fontWeight: "500", color: "#1a1008", cursor: "pointer" }}>
+                  No cases this week (Zero Report)
+                </label>
+              </div>
+
+              <div style={{ marginBottom: "28px", opacity: isZeroReport ? 0.4 : 1, pointerEvents: isZeroReport ? "none" : "auto", transition: "opacity 0.2s" }}>
                 <div style={{ fontFamily: "'Space Mono', monospace", fontSize: "10px", color: "#8b6f47", letterSpacing: "0.12em", marginBottom: "16px" }}>SYMPTOM COUNTS</div>
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "20px" }}>
                   {[
@@ -173,7 +300,7 @@ export function SymptomReportPage() {
                 </div>
               </div>
 
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "24px", marginBottom: "28px" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "24px", marginBottom: "28px", opacity: isZeroReport ? 0.4 : 1, pointerEvents: isZeroReport ? "none" : "auto", transition: "opacity 0.2s" }}>
                 <div>
                   <label style={{ fontFamily: "'Space Mono', monospace", fontSize: "10px", color: "#8b6f47", letterSpacing: "0.12em", display: "block", marginBottom: "8px" }}>HOUSEHOLDS AFFECTED</label>
                   <input className="sketch-input" type="number" min="0" value={form.householdsAffected} onChange={e => setForm(p => ({ ...p, householdsAffected: e.target.value }))} placeholder="0" />
@@ -189,8 +316,9 @@ export function SymptomReportPage() {
                 </div>
               </div>
 
+              <button className="workflow-secondary" type="button" onClick={saveDraft} disabled={submitting}>Save draft</button>
               <button className="btn-dark" onClick={handleSubmit} disabled={submitting || !form.villageId} style={{ width: "100%", padding: "15px" }}>
-                {submitting ? "SUBMITTING REPORT..." : "SUBMIT FIELD REPORT →"}
+                {submitting ? "SUBMITTING REPORT..." : online ? "SUBMIT FIELD REPORT →" : "ADD TO OUTBOX →"}
               </button>
             </div>
           </div>
