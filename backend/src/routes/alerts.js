@@ -119,6 +119,7 @@ router.patch('/:id/status', authMiddleware, async (req, res) => {
     }
     const updateData = { status };
     if (status === 'resolved') Object.assign(updateData, { publicAdvisory: null, publicAdvisoryAs: null, publishedAt: null });
+    if (current.status === 'resolved' && status !== 'resolved') updateData.resolvedNote = null;
 
     // Record acknowledgement when status moves out of 'open'
     if (status !== 'open') {
