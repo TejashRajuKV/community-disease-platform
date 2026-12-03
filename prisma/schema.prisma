@@ -106,3 +106,28 @@ model Intervention {
   completedAt  DateTime?
   createdAt    DateTime @default(now())
 }
+
+model InvestigationEvent {
+  id String @id @default(cuid())
+  alertId String
+  actorId String
+  action String
+  note String
+  createdAt DateTime @default(now())
+  @@index([alertId, createdAt])
+}
+
+model WaterSample {
+  id String @id @default(cuid())
+  sourceId String
+  collectorId String
+  collectedAt DateTime
+  method String
+  labReference String?
+  result String @default("pending")
+  resultNote String?
+  reviewedBy String?
+  retestDue DateTime?
+  createdAt DateTime @default(now())
+  @@index([sourceId, collectedAt])
+}
