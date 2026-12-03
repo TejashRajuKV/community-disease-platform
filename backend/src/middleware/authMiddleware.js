@@ -1,31 +1,40 @@
- const jwt = require('jsonwebtoken');
+const jwt = require('jsonwebtoken');
+const prisma = require('../prismaClient');
 
-const authMiddleware = (req, res, next) => {
-  const token = req.headers.authorization?.split(' ')[1];
-  
-  if (!token) {
-    return res.status(401).json({ message: 'No token provided' });
-  }
+const STAFF_ROLES = ['admin', 'district_officer', 'health_worker'];
+
+const authMiddleware = async (req, res, next) => {
+  const header = req.headers.authorization || '';
+  const match = /^Bearer (\S+)$/i.exec(header);
+  if (!match) return res.status(401).json({ message: 'Authentication required' });
 
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    if (!['admin', 'district_officer', 'health_worker'].includes(decoded.role)) {
-      return res.status(403).json({ message: 'Staff access required' });
+    const decoded = jwt.verify(match[1], process.env.JWT_SECRET, { algorithms: ['HS256'] });
+    if (typeof decoded.id !== 'string') {
+      return res.status(401).json({ message: 'Invalid token' });
     }
-    req.user = decoded;
+    const user = await prisma.user.findUnique({
+      where: { id: decoded.id },
+      select: { id: true, name: true, role: true, status: true },
+    });
+    if (!user || user.status !== 'active' || !STAFF_ROLES.includes(user.role)) {
+      return res.status(403).json({ message: 'Account is inactive or not authorized' });
+    }
+    req.user = { id: user.id, name: user.name, role: user.role };
     next();
-  } catch (err) {
-    return res.status(401).json({ message: 'Invalid token' });
+  } catch (error) {
+    if (error.name === 'JsonWebTokenError' || error.name === 'TokenExpiredError' || error.name === 'NotBeforeError') {
+      return res.status(401).json({ message: 'Invalid or expired token' });
+    }
+    next(error);
   }
 };
 
-const roleMiddleware = (...roles) => {
-  return (req, res, next) => {
-    if (!roles.includes(req.user.role)) {
-      return res.status(403).json({ message: 'Access denied' });
-    }
-    next();
-  };
+const roleMiddleware = (...roles) => (req, res, next) => {
+  if (!req.user || !roles.includes(req.user.role)) {
+    return res.status(403).json({ message: 'Access denied' });
+  }
+  next();
 };
 
 module.exports = { authMiddleware, roleMiddleware };

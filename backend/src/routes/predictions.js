@@ -5,7 +5,18 @@ const prisma = new PrismaClient();
 const { authMiddleware } = require('../middleware/authMiddleware');
 
 // Calculate outbreak risk score for a village
-const calculateRiskScore = (symptomReports, waterTests, population) => {
+const calculateRiskScore = (symptomReports, waterTests, population, now = new Date()) => {
+  const validDate = value => { const date = new Date(value); return Number.isFinite(date.getTime()) && date <= now; };
+  const inLastDays = (value, days) => validDate(value) && now.getTime() - new Date(value).getTime() <= days * 86400000;
+  symptomReports = symptomReports.filter(r => inLastDays(r.reportDate, 28)).sort((a,b) => new Date(a.reportDate) - new Date(b.reportDate));
+  waterTests = waterTests.filter(t => inLastDays(t.testDate, 30)).sort((a,b) => new Date(a.testDate) - new Date(b.testDate));
+  const dataQuality = {
+    symptomReports28d: symptomReports.length,
+    waterTests30d: waterTests.length,
+    symptomDataCurrent: symptomReports.some(r => inLastDays(r.reportDate, 14)),
+    waterDataCurrent: waterTests.length > 0,
+    status: symptomReports.some(r => inLastDays(r.reportDate, 14)) && waterTests.length > 0 ? 'SUFFICIENT_FOR_SCREENING' : 'INSUFFICIENT',
+  };
   const factors = [];
   let totalScore = 0;
 
@@ -118,7 +129,7 @@ const calculateRiskScore = (symptomReports, waterTests, population) => {
   });
 
   // ─── FACTOR 4: Seasonal Risk (10%) ───
-  const month = new Date().getMonth() + 1;
+  const month = Number(new Intl.DateTimeFormat('en-US', { month: 'numeric', timeZone: 'Asia/Kolkata' }).format(now));
   let seasonScore = 0;
   let seasonReason = '';
 
@@ -148,7 +159,10 @@ const calculateRiskScore = (symptomReports, waterTests, population) => {
   const riskClass = finalScore >= 70 ? 'HIGH' : finalScore >= 40 ? 'MODERATE' : 'LOW';
   const riskColor = finalScore >= 70 ? '#c0392b' : finalScore >= 40 ? '#e67e22' : '#27ae60';
 
-  return { score: finalScore, riskClass, riskColor, factors };
+  return { score: finalScore, riskClass: dataQuality.status === 'INSUFFICIENT' ? 'UNKNOWN' : riskClass,
+    riskColor: dataQuality.status === 'INSUFFICIENT' ? '#6e6254' : riskColor,
+    dataQuality, method: 'EXPLORATORY_RULE_BASED_SCREENING',
+    disclaimer: 'Not a diagnosis or validated outbreak forecast. Missing observations mean unknown, not safe.', factors };
 };
 
 // GET predictions for all villages
