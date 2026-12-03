@@ -25,4 +25,17 @@ function summarize(villages,reports,now=new Date()){
  return {id:v.id,name:v.name,district:v.district,latitude:v.latitude,longitude:v.longitude,reportCount:current.length,reportDays:new Set(current.map(r=>day(r.reportDate))).size,coverage:!current.length?'missing':current.every(r=>total(r)===0&&r.householdsAffected===0)?'nil':'reported',possibleDuplicates:duplicates,lateReports:current.filter(r=>new Date(r.createdAt)-new Date(r.reportDate)>2*DAY).length,currentObservations:current.length?current.reduce((s,r)=>s+total(r),0):null,previousObservations:previous.length?previous.reduce((s,r)=>s+total(r),0):null,weeks,earlyWarning:screening(weeks)};
  });
 }
-module.exports={summarize,screening};
+function clusters(rows,radiusKm=10){
+ const valid=rows.filter(r=>Number.isFinite(r.latitude)&&Number.isFinite(r.longitude)&&Math.abs(r.latitude)<=90&&Math.abs(r.longitude)<=180&&r.earlyWarning?.signal&&r.currentObservations>=5);
+ const rad=x=>x*Math.PI/180;
+ const distance=(a,b)=>{const h=Math.sin(rad(b.latitude-a.latitude)/2)**2+Math.cos(rad(a.latitude))*Math.cos(rad(b.latitude))*Math.sin(rad(b.longitude-a.longitude)/2)**2;return 6371*2*Math.asin(Math.sqrt(Math.min(1,h)));};
+ const remaining=new Set(valid),groups=[];
+ while(remaining.size){const first=remaining.values().next().value;remaining.delete(first);const group=[first];for(let i=0;i<group.length;i++){for(const next of remaining){if(distance(group[i],next)<=radiusKm){remaining.delete(next);group.push(next);}}}if(group.length>=2)groups.push({villageIds:group.map(x=>x.id),districts:[...new Set(group.map(x=>x.district))],radiusKm});}
+ return groups;
+}
+function evaluateSignals(records){
+ let tp=0,fp=0,tn=0,fn=0;
+ for(const r of records){if(typeof r.signal!=='boolean'||typeof r.confirmed!=='boolean')continue;if(r.signal){if(r.confirmed)tp++;else fp++;}else{if(r.confirmed)fn++;else tn++;}}
+ return {tp,fp,tn,fn,n:tp+fp+tn+fn,sensitivity:tp+fn?tp/(tp+fn):null,falseAlarmRate:fp+tn?fp/(fp+tn):null,precision:tp+fp?tp/(tp+fp):null};
+}
+module.exports={summarize,screening,clusters,evaluateSignals};
