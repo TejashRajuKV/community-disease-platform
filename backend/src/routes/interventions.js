@@ -14,18 +14,26 @@ router.get('/', authMiddleware, async (req, res) => {
     });
     res.json(interventions);
   } catch (err) {
-    res.status(500).json({ message: 'Server error', error: err.message });
+    res.status(err.code === 'P2003' ? 404 : 500).json({ message: 'Could not record intervention.' });
   }
 });
 
 // POST create intervention
 router.post('/', authMiddleware, async (req, res) => {
-  const { alertId, actionDate, actionType, status, outcomeNote } = req.body;
+  const { alertId, actionDate, actionType, status = 'planned', outcomeNote } = req.body || {};
+  const date = typeof actionDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(actionDate) ? new Date(actionDate) : new Date(NaN);
+  if (typeof alertId !== 'string' || !alertId || typeof actionType !== 'string' || !actionType.trim() || actionType.length > 100 ||
+      !Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== actionDate ||
+      !['planned', 'in_progress', 'completed', 'cancelled'].includes(status) ||
+      (outcomeNote != null && (typeof outcomeNote !== 'string' || outcomeNote.length > 2000)) ||
+      (status === 'completed' && !(typeof outcomeNote === 'string' && outcomeNote.trim()))) {
+    return res.status(400).json({ message: 'Provide a valid alert, action date, status, and completion outcome.' });
+  }
   try {
     const intervention = await prisma.intervention.create({
       data: {
         alertId, actionType,
-        actionDate: new Date(actionDate),
+        actionDate: date,
         status, outcomeNote,
         completedAt: status === 'completed' ? new Date() : undefined,
       }
