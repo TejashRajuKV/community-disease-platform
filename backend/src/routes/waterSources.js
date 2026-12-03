@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const prisma = require('../prismaClient');
+const { prisma } = require('../prismaClient');
 const { authMiddleware } = require('../middleware/authMiddleware');
 
 const validDate = value => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) &&
