@@ -53,4 +53,10 @@ router.patch('/samples/:id',wrap(async(req,res)=>{
  });
  res.json(saved);
 }));
+router.get('/analytics',wrap(async(req,res)=>{
+ const villages=await prisma.village.findMany();
+ const reports=await prisma.symptomReport.findMany({where:{reportDate:{gte:new Date(Date.now()-85*86400000)}}});
+ const rows=require('../surveillanceAnalytics').summarize(villages,reports);
+ res.json(rows);
+}));
 module.exports=router;
