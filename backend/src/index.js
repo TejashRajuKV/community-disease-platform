@@ -55,6 +55,8 @@ app.use('/interventions', generalLimiter, interventionRoutes);
 app.use('/predictions', generalLimiter, predictionRoutes);
 app.use('/public/villages', generalLimiter, require('./routes/publicVillages'));
 
+app.use('/surveillance', generalLimiter, require('./routes/surveillance'));
+
 app.get('/', (req, res) => {
   res.json({
     message: 'HealthGuard Community Disease Platform API',

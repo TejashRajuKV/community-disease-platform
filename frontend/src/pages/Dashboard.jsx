@@ -41,6 +41,7 @@ const exportAlertsCSV = (alerts) => {
 };
 
 const navItems = [
+  { icon: "◎", label: "Surveillance", path: "/surveillance" },
   { icon: "⊞", label: "Dashboard", path: "/dashboard", active: true },
   { icon: "🏘", label: "Villages", path: "/villages" },
   { icon: "💧", label: "Water Sources", path: "/water-sources" },

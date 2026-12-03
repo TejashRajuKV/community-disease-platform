@@ -1,5 +1,5 @@
 const jwt = require('jsonwebtoken');
-const prisma = require('../prismaClient');
+const { prisma } = require('../prismaClient');
 
 const STAFF_ROLES = ['admin', 'district_officer', 'health_worker'];
 
