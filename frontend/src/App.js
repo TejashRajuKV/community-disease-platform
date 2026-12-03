@@ -12,12 +12,15 @@ import PredictionsPage from './pages/PredictionsPage';
 import PublicPage from './pages/PublicPage';
 
 
+import SurveillancePage from './pages/SurveillancePage';
+
 function App() {
   return (
     <BrowserRouter>
       <Routes>
         <Route path="/" element={<LandingPage />} />
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/surveillance" element={<SurveillancePage />} />
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/alerts" element={<AlertsPage />} />
         <Route path="/villages" element={<VillagesPage />} />
