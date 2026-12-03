@@ -108,6 +108,7 @@ export default function PredictionsPage() {
                         <div style={{ fontFamily: "'Space Mono', monospace", fontSize: "10px", color: "#8b6f47", marginTop: "3px" }}>{p.block} · {p.district}</div>
                       </div>
                       <span className="stamp" style={{ color: p.riskColor }}>{p.riskClass}</span>
+                      {p.dataQuality?.status === 'INSUFFICIENT' && <div role="status" style={{fontSize:12,color:'#6e6254',marginTop:6}}>Monitoring incomplete: risk cannot be classified reliably.</div>}
                     </div>
 
                     {/* Low confidence flag */}
@@ -155,7 +156,8 @@ export default function PredictionsPage() {
             <div style={{ borderLeft: "1.5px solid #d4c4a0", overflowY: "auto", padding: "28px", background: "#fdfaf3" }}>
               <button onClick={() => setSelected(null)} style={{ background: "none", border: "none", cursor: "pointer", fontFamily: "'Caveat', cursive", fontSize: "16px", color: "#8b6f47", marginBottom: "20px", display: "flex", alignItems: "center", gap: "6px" }}>← close</button>
               
-              <span className="stamp" style={{ color: selected.riskColor, marginBottom: "12px", display: "inline-block" }}>{selected.riskClass} RISK</span>
+              <span className="stamp" style={{ color: selected.riskColor, marginBottom: "12px", display: "inline-block" }}>{selected.riskClass === 'UNKNOWN' ? 'INSUFFICIENT DATA' : selected.riskClass + ' RISK'}</span>
+              {selected.dataQuality && <p style={{fontSize:13,color:'#6e6254',marginBottom:12}}>Recent observations: {selected.dataQuality.symptomReports28d} symptom reports (28 days), {selected.dataQuality.waterTests30d} water tests (30 days). {selected.disclaimer}</p>}
               <h2 style={{ fontFamily: "'EB Garamond', serif", fontSize: "28px", fontWeight: "700", color: "#1a1008", marginBottom: "4px" }}>{selected.villageName}</h2>
               <div style={{ fontFamily: "'Space Mono', monospace", fontSize: "10px", color: "#8b6f47", marginBottom: "24px" }}>{selected.block} · {selected.district}</div>
 
