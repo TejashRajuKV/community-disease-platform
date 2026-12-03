@@ -8,7 +8,12 @@ const { authMiddleware, roleMiddleware } = require('../middleware/authMiddleware
 
 // Register
 router.post('/register', authMiddleware, roleMiddleware('admin'), async (req, res) => {
-  const { name, email, password, role } = req.body;
+  const { name, email, password, role } = req.body || {};
+  if (typeof name !== 'string' || !name.trim() || name.length > 120 ||
+      typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 ||
+      typeof password !== 'string' || password.length < 12 || password.length > 128) {
+    return res.status(400).json({ message: 'Provide a name, valid email, and password of 12–128 characters.' });
+  }
   if (!['admin', 'district_officer', 'health_worker'].includes(role)) {
     return res.status(400).json({ message: 'Invalid staff role' });
   }
@@ -24,13 +29,16 @@ router.post('/register', authMiddleware, roleMiddleware('admin'), async (req, re
     });
     res.json({ message: 'User created', user });
   } catch (err) {
-    res.status(500).json({ message: 'Server error', error: err.message });
+    res.status(500).json({ message: 'Authentication service unavailable.' });
   }
 });
 
 // Login
 router.post('/login', async (req, res) => {
-  const { email, password } = req.body;
+  const { email, password } = req.body || {};
+  if (typeof email !== 'string' || typeof password !== 'string') {
+    return res.status(400).json({ message: 'Invalid credentials' });
+  }
   try {
     const user = await prisma.user.findUnique({ where: { email } });
     if (!user || user.status !== 'active') {
@@ -47,7 +55,7 @@ router.post('/login', async (req, res) => {
     );
     res.json({ token, user: { id: user.id, name: user.name, role: user.role } });
   } catch (err) {
-    res.status(500).json({ message: 'Server error', error: err.message });
+    res.status(500).json({ message: 'Authentication service unavailable.' });
   }
 });
 
